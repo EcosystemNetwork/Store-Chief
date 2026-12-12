@@ -422,6 +422,81 @@ class ServerTests(unittest.TestCase):
             reset_desk()
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_snapshot_and_saved_runs_require_a_signed_in_viewer(self):
+        from workshop.server import public_run_view
+
+        view = public_run_view(
+            {
+                "signoff": "Ready",
+                "store_path": "/runs/abc/store/index.html",
+                "store_dir": "/tmp/private-run",
+                "secret_source": "vault",
+                "secret_notes": "do not show",
+                "leak": {"secrets_leaked": 0, "line": "secrets leaked: 0", "findings": ["XAI_API_KEY"]},
+            }
+        )
+        self.assertEqual(view["signoff"], "Ready")
+        self.assertNotIn("store_dir", view)
+        self.assertNotIn("secret_source", view)
+        self.assertNotIn("secret_notes", view)
+        self.assertNotIn("findings", json.dumps(view))
+        self.assertNotIn("XAI_API_KEY", json.dumps(view))
+        previous = os.environ.get("CURSOR_APP_ID")
+        os.environ["CURSOR_APP_ID"] = "app_test_store_chief"
+        from workshop.identity_gate import reset_for_tests as reset_identity
+
+        reset_identity()
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            for path in ("/snapshot.json", "/runs/" + ("ab" * 16) + "/store/index.html"):
+                request = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(request)
+                body = caught.exception.read()
+                self.assertEqual(caught.exception.code, 401, path)
+                self.assertNotIn(b"store_dir", body)
+                self.assertNotIn(b"secret_notes", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+            if previous is None:
+                os.environ.pop("CURSOR_APP_ID", None)
+            else:
+                os.environ["CURSOR_APP_ID"] = previous
+            reset_identity()
+
+    def test_kofi_webhook_is_rate_limited(self):
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        body = json.dumps({"verification_token": "nope", "type": "Donation"}).encode()
+        try:
+            for _ in range(30):
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/kofi",
+                    data=body,
+                    headers={"Content-Type": "application/json", "X-Forwarded-For": "203.0.113.80"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(request)
+                self.assertEqual(caught.exception.code, 401)
+            blocked = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/kofi",
+                data=body,
+                headers={"Content-Type": "application/json", "X-Forwarded-For": "203.0.113.80"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(blocked)
+            self.assertEqual(caught.exception.code, 429)
+        finally:
+            server.shutdown()
+            server.server_close()
+            reset_desk()
+
 
 class PolicyPageTests(unittest.TestCase):
     def test_desk_names_every_secret_and_the_meter(self):

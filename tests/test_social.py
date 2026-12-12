@@ -3,11 +3,14 @@
 import json
 import os
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from workshop.advisor import brief
-from workshop.ledger import ensure_sample, summary
+from workshop.ledger import ensure_sample, query, summary
 from workshop.secrets import Vault, child_env
 from workshop.social import (
     build_tracked_link,
@@ -15,8 +18,10 @@ from workshop.social import (
     draft_video_metadata,
     lookup_link,
     record_click,
+    reset_clicks,
     social_request,
     top_content,
+    track_click,
 )
 
 
@@ -58,6 +63,8 @@ class SocialTests(unittest.TestCase):
         self.assertEqual(link["path"], "/r/" + link["code"])
         followed = record_click(link["code"], self.path)
         self.assertEqual(followed["target"], link["target"])
+        self.assertIsNone(record_click("not-a-real-link", self.path))
+        self.assertFalse(any(row["external_id"].startswith("click:not-a-real-link") for row in query(self.path)))
         self.assertIsNone(lookup_link("https://evil.example", self.path))
         with self.assertRaises(Exception):
             build_tracked_link("youtube", "mini", destination="https://evil.example", path=self.path)
@@ -69,6 +76,70 @@ class SocialTests(unittest.TestCase):
         self.assertIn("Shorts", video["shorts_script"])
         self.assertFalse(video["plan_draft"]["posted"])
         self.assertTrue(video["weekly_plan"])
+
+    def test_repeat_clicks_are_deduped_and_then_rate_limited(self):
+        reset_clicks()
+        link = build_tracked_link("youtube", "mini", "yt:cinematic-mini-tour", path=self.path)
+        first = track_click(link["code"], "198.51.100.10", path=self.path, now=1000)
+        second = track_click(link["code"], "198.51.100.10", path=self.path, now=1010)
+        later = track_click(link["code"], "198.51.100.10", path=self.path, now=1040)
+        self.assertEqual(first["status"], "counted")
+        self.assertEqual(second["status"], "duplicate")
+        self.assertEqual(later["status"], "counted")
+        clicks = [row for row in query(self.path) if row["type"] == "click" and link["code"] in row["external_id"]]
+        self.assertEqual(len(clicks), 2)
+        for index in range(30):
+            missed = track_click("missing-link-code", "198.51.100.20", path=self.path, now=2000 + index)
+            self.assertEqual(missed["status"], "missing")
+        blocked = track_click(link["code"], "198.51.100.20", path=self.path, now=2031)
+        self.assertEqual(blocked["status"], "limited")
+        self.assertFalse(any(row["external_id"].startswith("click:missing-link-code") for row in query(self.path)))
+        other = track_click(link["code"], "198.51.100.21", path=self.path, now=2031)
+        self.assertEqual(other["status"], "counted")
+
+    def test_http_unknown_links_do_not_count_and_repeats_are_limited(self):
+        from workshop.server import make_server
+
+        reset_clicks()
+        link = build_tracked_link("youtube", "mini", path=self.path)
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            import http.client
+
+            unknown = urllib.request.Request(f"http://127.0.0.1:{port}/r/not-a-real-link")
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(unknown)
+            self.assertEqual(caught.exception.code, 404)
+            self.assertFalse(any(row["external_id"].startswith("click:not-a-real-link") for row in query(self.path)))
+            connection = http.client.HTTPConnection("127.0.0.1", port)
+            connection.request("GET", f"/r/{link['code']}")
+            followed = connection.getresponse()
+            self.assertEqual(followed.status, 302)
+            self.assertIn("/shop", followed.getheader("Location") or "")
+            followed.read()
+            address = "198.51.100.77"
+            for _ in range(30):
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/r/not-a-real-link",
+                    headers={"X-Forwarded-For": address},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(request)
+                self.assertEqual(caught.exception.code, 404)
+            blocked = urllib.request.Request(
+                f"http://127.0.0.1:{port}/r/{link['code']}",
+                headers={"X-Forwarded-For": address},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(blocked)
+            self.assertEqual(caught.exception.code, 429)
+        finally:
+            server.shutdown()
+            server.server_close()
+            reset_clicks()
 
     def test_social_request_names_the_scheme_and_hides_the_token(self):
         token = "wksec_youtube_oauth_should_not_leak"

@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
@@ -18,6 +21,12 @@ from workshop.stores import StoreError, get_store, load_stores
 
 _CODE = re.compile(r"^[a-z0-9-]{4,32}$")
 _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "social.json"
+_CLICK_LIMIT = 30
+_CLICK_WINDOW = 60.0
+_CLICK_DEDUPE = 30.0
+_click_lock = threading.Lock()
+_click_hits: dict[str, list[float]] = {}
+_click_seen: dict[tuple[str, str], float] = {}
 
 # URL and auth scheme only. The token value is never placed in these dicts.
 REQUESTS = {
@@ -420,15 +429,45 @@ def lookup_link(code: str, path=None) -> dict | None:
     return {"code": row["code"], "target": target, "channel": row["channel"], "content_id": row["content_id"], "workspace_id": row["workspace_id"]}
 
 
-def record_click(code: str, path=None) -> dict | None:
+def reset_clicks() -> None:
+    with _click_lock:
+        _click_hits.clear()
+        _click_seen.clear()
+
+
+def track_click(code: str, ip: str, path=None, now: float | None = None) -> dict:
+    """Count a real tracked link. Unknown codes write nothing. Repeats from the same address are skipped for 30 seconds, and 30 hits a minute return limited."""
+    stamp_now = time.monotonic() if now is None else float(now)
+    caller = (ip or "unknown").strip()[:64] or "unknown"
+    with _click_lock:
+        hits = _click_hits.setdefault(caller, [])
+        hits[:] = [item for item in hits if stamp_now - item < _CLICK_WINDOW]
+        if len(hits) >= _CLICK_LIMIT:
+            return {"status": "limited", "link": None, "counted": False}
+        hits.append(stamp_now)
+        if len(_click_hits) > 4000:
+            for old in list(_click_hits)[:800]:
+                _click_hits.pop(old, None)
     link = lookup_link(code, path)
     if link is None:
-        return None
-    from workshop.ledger import record
-    from datetime import datetime, timezone
+        return {"status": "missing", "link": None, "counted": False}
+    key = (caller, link["code"])
+    with _click_lock:
+        previous = _click_seen.get(key)
+        if previous is not None and stamp_now - previous < _CLICK_DEDUPE:
+            return {"status": "duplicate", "link": link, "counted": False}
+        _click_seen[key] = stamp_now
+        if len(_click_seen) > 4000:
+            for old in list(_click_seen)[:800]:
+                _click_seen.pop(old, None)
+    _write_click(link, path)
+    return {"status": "counted", "link": link, "counted": True}
 
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    external = f"click:{code}:{stamp}"
+
+def _write_click(link: dict, path) -> None:
+    from workshop.ledger import record
+
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     record(
         {
             "workspace_id": link["workspace_id"],
@@ -436,16 +475,22 @@ def record_click(code: str, path=None) -> dict | None:
             "type": "click",
             "amount": 1,
             "timestamp": stamp,
-            "external_id": external,
+            "external_id": f"click:{link['code']}:{stamp}",
             "source": "native",
-            "title": f"Click on {code}",
+            "title": f"Click on {link['code']}",
             "status": "ok",
             "channel": link["channel"],
             "content_id": link["content_id"],
         },
         path,
     )
-    return link
+
+
+def record_click(code: str, path=None, ip: str = "local", now: float | None = None) -> dict | None:
+    result = track_click(code, ip, path=path, now=now)
+    if result["status"] in {"counted", "duplicate"}:
+        return result["link"]
+    return None
 
 
 def draft_post(channel: str, product: str, path=None, workspace_id: str = "loar") -> dict:

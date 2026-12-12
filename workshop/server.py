@@ -42,7 +42,9 @@ _TYPES = {
 _lock = threading.Lock()
 _runs: list[dict] = []
 _hits: list[float] = []
+_ip_hits: dict[str, list[float]] = {}
 _inflight = 0
+_OPEN_LIMIT = 30
 
 MANDATES = {
     "chief": "Plans the work, settles price against margin, and signs the launch.",
@@ -68,7 +70,11 @@ def reset_desk() -> None:
     with _lock:
         _runs.clear()
         _hits.clear()
+        _ip_hits.clear()
         _inflight = 0
+    from workshop.social import reset_clicks
+
+    reset_clicks()
 
 
 def _policy_payload() -> dict:
@@ -92,6 +98,55 @@ def _limited() -> bool:
             return True
         _hits.append(now)
     return False
+
+
+def ip_limited(ip: str, bucket: str, limit: int = _OPEN_LIMIT, now: float | None = None) -> bool:
+    """True when this address is over its per-minute budget for an open endpoint."""
+    stamp = time.monotonic() if now is None else float(now)
+    caller = (ip or "unknown").strip()[:64] or "unknown"
+    key = f"{bucket}:{caller}"
+    with _lock:
+        hits = _ip_hits.setdefault(key, [])
+        hits[:] = [item for item in hits if stamp - item < 60]
+        if len(hits) >= limit:
+            return True
+        hits.append(stamp)
+        if len(_ip_hits) > 4000:
+            for old in list(_ip_hits)[:800]:
+                _ip_hits.pop(old, None)
+    return False
+
+
+def public_run_view(payload: dict) -> dict:
+    """Desk fields only. Paths, secret notes, and leak names stay out."""
+    keep = (
+        "id",
+        "brief",
+        "mode",
+        "status",
+        "error",
+        "margin_floor",
+        "events",
+        "matrix",
+        "demand",
+        "catalog",
+        "conflicts",
+        "accepted",
+        "note",
+        "copy",
+        "checklist",
+        "signoff",
+        "sample_order_id",
+        "loar_store",
+        "listing",
+        "leak_line",
+        "store_path",
+    )
+    view = {key: payload[key] for key in keep if key in payload}
+    leak = payload.get("leak")
+    if isinstance(leak, dict):
+        view["leak"] = {"secrets_leaked": leak.get("secrets_leaked"), "line": leak.get("line")}
+    return view
 
 
 def _remember(run: dict) -> None:
@@ -147,7 +202,10 @@ def stores_payload() -> dict:
                 "listing": draft_listing(store, brand),
             }
         )
-    return {"brand": public_brand, "stores": rows}
+    from workshop.storeboard import board
+
+    links = board()
+    return {"brand": public_brand, "stores": rows, **links}
 
 
 def start_run(brief: str, store_id: str | None = None) -> dict:
@@ -266,6 +324,8 @@ class DeskHandler(BaseHTTPRequestHandler):
             or path == "/mcp-desk"
             or path.startswith("/shop/order/")
             or path.startswith("/dl/")
+            or path == "/snapshot.json"
+            or path.startswith("/runs/")
         )
         if not protected:
             return False
@@ -440,10 +500,15 @@ class DeskHandler(BaseHTTPRequestHandler):
             )
             return
         if path.startswith("/r/"):
-            from workshop.social import record_click
+            from workshop.social import track_click
 
-            link = record_click(path[len("/r/") :])
-            if link is None:
+            code = path[len("/r/") :]
+            result = track_click(code, self._client_ip())
+            if result["status"] == "limited":
+                self._json(429, {"error": "Too many requests."})
+                return
+            link = result.get("link")
+            if result["status"] == "missing" or not link:
                 self._json(404, {"error": "Unknown link"})
                 return
             self.send_response(302)
@@ -484,10 +549,8 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._store(path)
             return
         if path == "/snapshot.json":
-            snapshot = WEB_ROOT / "snapshot.json"
-            if snapshot.is_file():
-                self._file(snapshot, "application/json; charset=utf-8")
-                return
+            self._snapshot_file()
+            return
         self._json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
@@ -496,6 +559,13 @@ class DeskHandler(BaseHTTPRequestHandler):
             return
         if path == "/mcp":
             self._mcp_post()
+            return
+        if path == "/api/stores":
+            self._add_store()
+            return
+        if path.startswith("/api/stores/") and path.endswith("/remove"):
+            store_id = path[len("/api/stores/") : -len("/remove")]
+            self._remove_store(store_id)
             return
         if path == "/api/social/link":
             self._social_link()
@@ -657,6 +727,28 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._json(200, brand_dashboard(brand_id=brand_id, since=since, until=until, mode=mode, include_personal=include_personal))
         except KeyError:
             self._json(404, {"error": "Unknown brand"})
+
+    def _add_store(self) -> None:
+        from workshop.storeboard import StoreInputError, add_store
+
+        payload = self._read_json(2000)
+        if payload is None:
+            return
+        try:
+            self._json(200, add_store(payload))
+        except StoreInputError as exc:
+            self._json(400, {"error": str(exc)})
+
+    def _remove_store(self, store_id: str) -> None:
+        from workshop.storeboard import StoreInputError, remove_store
+
+        payload = self._read_json(2000)
+        if payload is None:
+            return
+        try:
+            self._json(200, remove_store(store_id, payload.get("confirm") is True))
+        except StoreInputError as exc:
+            self._json(400, {"error": str(exc)})
 
     def _social_link(self) -> None:
         from workshop.social import SocialError, build_tracked_link
@@ -821,6 +913,10 @@ class DeskHandler(BaseHTTPRequestHandler):
         self._json(200, draft)
 
     def _kofi(self) -> None:
+        if ip_limited(self._client_ip(), "kofi"):
+            self._drain_body()
+            self._json(429, {"error": "Too many requests."})
+            return
         payload = self._read_json(8000)
         if payload is None:
             return
@@ -917,8 +1013,43 @@ class DeskHandler(BaseHTTPRequestHandler):
     def _mcp(self, method: str, raw: bytes) -> None:
         from workshop.mcp_server import handle_http
 
+        if ip_limited(self._client_ip(), "mcp"):
+            self._mcp_send(429, [], b'{"error":"Too many requests."}')
+            return
         status, extra, body = handle_http(method, raw, self.headers)
         self._mcp_send(status, extra, body)
+
+    def _client_ip(self) -> str:
+        forwarded = self.headers.get("X-Forwarded-For") or ""
+        first = forwarded.split(",")[0].strip()
+        if first and len(first) <= 64 and all(ch.isalnum() or ch in ".:[]" for ch in first):
+            return first
+        if self.client_address:
+            return str(self.client_address[0])
+        return "unknown"
+
+    def _drain_body(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = 0
+        if length > 0:
+            self.rfile.read(min(length, 262_144))
+
+    def _snapshot_file(self) -> None:
+        snapshot = WEB_ROOT / "snapshot.json"
+        if not snapshot.is_file():
+            self._json(404, {"error": "Not found"})
+            return
+        try:
+            payload = json.loads(snapshot.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            self._json(404, {"error": "Not found"})
+            return
+        if not isinstance(payload, dict):
+            self._json(404, {"error": "Not found"})
+            return
+        self._json(200, public_run_view(payload))
 
     def _mcp_send(self, status: int, extra: list, body: bytes) -> None:
         self.send_response(status)

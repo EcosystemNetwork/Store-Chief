@@ -86,6 +86,9 @@ class McpTests(unittest.TestCase):
         os.environ["WORKSHOP_RUNS_DIR"] = str(Path(self.tmp.name) / "runs")
         reset_for_tests()
         reset()
+        from workshop.server import reset_desk
+
+        reset_desk()
 
     def tearDown(self):
         if self.previous_ledger is None:
@@ -99,13 +102,15 @@ class McpTests(unittest.TestCase):
         reset()
         self.tmp.cleanup()
 
-    def _post(self, payload, token=TOKEN, accept="application/json", session=None):
+    def _post(self, payload, token=TOKEN, accept="application/json", session=None, forwarded=None):
         data = json.dumps(payload).encode()
         headers = {"Content-Type": "application/json", "Accept": accept}
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         if session:
             headers["Mcp-Session-Id"] = session
+        if forwarded:
+            headers["X-Forwarded-For"] = forwarded
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}/mcp", data=data, headers=headers)
         try:
             with urllib.request.urlopen(request) as response:
@@ -445,6 +450,20 @@ class McpTests(unittest.TestCase):
         self.assertFalse(result["posted"])
         self.assertEqual(result["secrets_leaked"], 0)
         self.assertNotIn(TOKEN, json.dumps(result))
+
+    def test_mcp_and_unknown_callers_are_rate_limited(self):
+        listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        address = "203.0.113.44"
+        for _ in range(30):
+            status, body, _headers = self._post(listing, forwarded=address)
+            self.assertEqual(status, 200, body)
+            self.assertNotIn(TOKEN.encode(), body)
+        status, body, _headers = self._post(listing, forwarded=address)
+        self.assertEqual(status, 429)
+        self.assertNotIn(TOKEN.encode(), body)
+        status, body, _headers = self._post(listing, token="short", forwarded=address)
+        self.assertEqual(status, 429)
+        self.assertNotIn(b"short", body)
 
     def test_run_research_stops_at_the_desk_limit(self):
         for _ in range(8):

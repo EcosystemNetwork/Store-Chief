@@ -44,6 +44,23 @@
     <main>
       <section id="home">
         <div class="section-label row">
+          <span>Linked stores <strong id="linked-count">—</strong></span>
+          <button type="button" id="add-store">Add store</button>
+        </div>
+        <form id="add-store-form" class="filters" hidden>
+          <label for="new-platform">Platform</label>
+          <select id="new-platform" required></select>
+          <label for="new-store-name">Store name</label>
+          <input id="new-store-name" maxlength="80" required>
+          <label for="new-store-url">Store URL</label>
+          <input id="new-store-url" type="url" inputmode="url" placeholder="https://" maxlength="200" required>
+          <button type="submit">Save</button>
+          <button type="button" id="cancel-store">Cancel</button>
+          <p class="error" id="add-store-error" hidden></p>
+        </form>
+        <p class="muted" id="add-store-hint" hidden></p>
+        <div class="stores" id="linked-stores"></div>
+        <div class="section-label row">
           <span id="brand-name">LOAR</span>
           <span class="muted">Workspace, then brand, then each shop and channel.</span>
         </div>

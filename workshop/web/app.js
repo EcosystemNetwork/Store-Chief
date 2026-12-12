@@ -308,6 +308,79 @@
     }
   }
 
+  const linkedCount = document.querySelector("#linked-count");
+  const linkedStores = document.querySelector("#linked-stores");
+  const addStoreButton = document.querySelector("#add-store");
+  const addStoreForm = document.querySelector("#add-store-form");
+  const addStoreError = document.querySelector("#add-store-error");
+  const addStoreHint = document.querySelector("#add-store-hint");
+  const newPlatform = document.querySelector("#new-platform");
+
+  function renderLinked(payload) {
+    if (!linkedStores || !linkedCount) return;
+    linkedCount.textContent = String(payload.linked_count ?? 0);
+    linkedStores.replaceChildren();
+    (payload.connections || []).forEach((store) => {
+      const card = el("article", "store-card");
+      card.append(el("span", "pill", store.connection));
+      card.append(el("h2", null, store.name));
+      const products = store.products_label === "not connected"
+        ? "Products: not connected"
+        : "Products: " + store.products_label;
+      const source = store.count_source === "live"
+        ? "Live count"
+        : store.count_source === "saved snapshot"
+          ? "Saved LOAR snapshot"
+          : "No saved count";
+      card.append(el("p", null, products));
+      card.append(el("p", null, source));
+      if (store.connection === "waiting for key" && store.secret_name) {
+        card.append(el("p", null, "Add " + store.secret_name + " in 1Password. The value is not stored here."));
+      }
+      if (store.removable) {
+        const remove = el("button", "text-button", "Remove");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+          if (remove.textContent !== "Confirm remove") {
+            remove.textContent = "Confirm remove";
+            return;
+          }
+          const response = await fetch("/api/stores/" + encodeURIComponent(store.id) + "/remove", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({confirm: true}),
+          });
+          if (response.ok) renderLinked(await response.json());
+        });
+        card.append(remove);
+      }
+      linkedStores.append(card);
+    });
+    if (newPlatform && payload.platforms && !newPlatform.options.length) {
+      payload.platforms.forEach((platform) => {
+        const option = document.createElement("option");
+        option.value = platform.id;
+        option.textContent = platform.name;
+        option.dataset.secret = platform.secret_name || "";
+        option.dataset.needsKey = platform.needs_key ? "1" : "";
+        newPlatform.append(option);
+      });
+    }
+  }
+
+  function showAddHint() {
+    if (!addStoreHint || !newPlatform) return;
+    const selected = newPlatform.selectedOptions[0];
+    const secret = selected ? selected.dataset.secret : "";
+    if (secret) {
+      addStoreHint.hidden = false;
+      addStoreHint.textContent = "This platform needs " + secret + ". Add that name in 1Password. Don't paste the key here.";
+    } else {
+      addStoreHint.hidden = true;
+      addStoreHint.textContent = "";
+    }
+  }
+
   async function loadStores() {
     try {
       const response = await fetch("/api/stores");
@@ -316,9 +389,45 @@
       storeRows = payload.stores || [];
       if (sellBlock && payload.brand) sellBlock.textContent = payload.brand.sell_block || "";
       renderStores();
+      renderLinked(payload);
     } catch (error) {
       /* The stores board needs the desk server. */
     }
+  }
+
+  if (addStoreButton && addStoreForm) {
+    addStoreButton.addEventListener("click", () => {
+      addStoreForm.hidden = false;
+      showAddHint();
+    });
+    document.querySelector("#cancel-store").addEventListener("click", () => {
+      addStoreForm.hidden = true;
+      addStoreError.hidden = true;
+    });
+    newPlatform.addEventListener("change", showAddHint);
+    addStoreForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      addStoreError.hidden = true;
+      const response = await fetch("/api/stores", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          platform_id: newPlatform.value,
+          name: document.querySelector("#new-store-name").value,
+          url: document.querySelector("#new-store-url").value,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        addStoreError.hidden = false;
+        addStoreError.textContent = payload.error || "The store was not saved.";
+        return;
+      }
+      addStoreForm.hidden = true;
+      addStoreForm.reset();
+      renderLinked(payload);
+      loadStores();
+    });
   }
 
   async function boot() {

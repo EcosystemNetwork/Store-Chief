@@ -1,0 +1,155 @@
+"""Linked-store count, live or snapshot product counts, and add or remove."""
+
+import json
+import os
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from workshop.server import make_server
+from workshop.storeboard import add_store, board, remove_store, reset_for_tests, set_fetch_for_tests
+
+
+class StoreBoardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.previous = os.environ.get("WORKSHOP_LEDGER")
+        os.environ["WORKSHOP_LEDGER"] = str(Path(self.tmp.name) / "ledger.db")
+        self.env = {}
+        for name in ("ETSY_ACCESS_TOKEN", "ETSY_KEYSTRING", "ETSY_SHOP_ID", "GUMROAD_ACCESS_TOKEN"):
+            self.env[name] = os.environ.get(name)
+            os.environ.pop(name, None)
+        reset_for_tests()
+
+    def tearDown(self):
+        reset_for_tests()
+        if self.previous is None:
+            os.environ.pop("WORKSHOP_LEDGER", None)
+        else:
+            os.environ["WORKSHOP_LEDGER"] = self.previous
+        for name, value in self.env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        self.tmp.cleanup()
+
+    def test_snapshot_counts_are_labeled_and_missing_numbers_stay_missing(self):
+        payload = board()
+        by_id = {row["id"]: row for row in payload["connections"]}
+        self.assertEqual(payload["linked_count"], 0)
+        self.assertEqual(by_id["printables"]["connection"], "tracked by email")
+        self.assertEqual(by_id["printables"]["products"], 0)
+        self.assertEqual(by_id["printables"]["count_source"], "saved snapshot")
+        self.assertEqual(by_id["cults3d"]["connection"], "not linked")
+        self.assertIsNone(by_id["cults3d"]["products"])
+        self.assertEqual(by_id["cults3d"]["products_label"], "not connected")
+        self.assertIn("etsy", {item["id"] for item in payload["platforms"]})
+        self.assertIn("other", {item["id"] for item in payload["platforms"]})
+        self.assertNotIn("wksec_", json.dumps(payload))
+
+    def test_a_real_key_uses_the_live_count_and_a_failed_call_does_not_invent_one(self):
+        os.environ["ETSY_ACCESS_TOKEN"] = "etsy-test-token-0123456789abcdef"
+        os.environ["ETSY_KEYSTRING"] = "etsy-keystring-0123456789abcdef"
+        os.environ["ETSY_SHOP_ID"] = "12345"
+
+        def fetch(url, headers):
+            self.assertIn("shops/12345/listings", url)
+            self.assertTrue(headers["Authorization"].startswith("Bearer "))
+            return 200, json.dumps({"count": 4}).encode()
+
+        set_fetch_for_tests(fetch)
+        payload = board()
+        etsy = next(row for row in payload["connections"] if row["id"] == "etsy")
+        self.assertEqual(etsy["connection"], "linked")
+        self.assertEqual(etsy["products"], 4)
+        self.assertEqual(etsy["count_source"], "live")
+        self.assertEqual(payload["linked_count"], 1)
+        self.assertNotIn("etsy-test-token", json.dumps(payload))
+
+        def fail(url, headers):
+            return 503, b""
+
+        set_fetch_for_tests(fail)
+        failed = board()
+        etsy = next(row for row in failed["connections"] if row["id"] == "etsy")
+        self.assertEqual(etsy["connection"], "linked")
+        self.assertIsNone(etsy["products"])
+        self.assertEqual(etsy["products_label"], "not connected")
+        self.assertEqual(etsy["count_source"], "live")
+
+    def test_add_validates_and_remove_needs_confirm(self):
+        with self.assertRaises(Exception):
+            add_store({"platform_id": "etsy", "name": "LOAR Prints", "url": "http://evil.example/shop"})
+        with self.assertRaises(Exception):
+            add_store(
+                {
+                    "platform_id": "etsy",
+                    "name": "LOAR Prints",
+                    "url": "https://www.etsy.com/shop/loar",
+                    "api_key": "should-not-be-stored",
+                }
+            )
+        payload = add_store(
+            {"platform_id": "etsy", "name": "LOAR Prints", "url": "https://www.etsy.com/shop/loar"}
+        )
+        added = next(row for row in payload["connections"] if row["name"] == "LOAR Prints")
+        self.assertEqual(added["connection"], "waiting for key")
+        self.assertEqual(added["secret_name"], "ETSY_ACCESS_TOKEN")
+        self.assertEqual(added["products_label"], "not connected")
+        self.assertNotIn("should-not-be-stored", json.dumps(payload))
+        self.assertEqual(payload["linked_count"], 0)
+        with self.assertRaises(Exception):
+            remove_store(added["id"], False)
+        still = board()
+        self.assertTrue(any(row["id"] == added["id"] for row in still["connections"]))
+        gone = remove_store(added["id"], True)
+        self.assertFalse(any(row["id"] == added["id"] for row in gone["connections"]))
+        emailed = add_store(
+            {"platform_id": "other", "name": "Mail shop", "url": "https://example.com/shop"}
+        )
+        other = next(row for row in emailed["connections"] if row["name"] == "Mail shop")
+        self.assertEqual(other["connection"], "tracked by email")
+        self.assertEqual(other["secret_name"], "")
+
+    def test_http_add_is_for_a_signed_in_viewer_and_rejects_a_key(self):
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        previous = os.environ.get("CURSOR_APP_ID")
+        try:
+            body = json.dumps(
+                {"platform_id": "etsy", "name": "Desk Shop", "url": "https://www.etsy.com/shop/desk"}
+            ).encode()
+            saved = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/stores",
+                data=body,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(saved) as response:
+                payload = json.load(response)
+            self.assertTrue(any(row["name"] == "Desk Shop" for row in payload["connections"]))
+            os.environ["CURSOR_APP_ID"] = "app_test_store_chief"
+            from workshop.identity_gate import reset_for_tests as reset_identity
+
+            reset_identity()
+            blocked = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/stores",
+                data=body,
+                headers={"Content-Type": "application/json", "Authorization": "Bearer secret-token"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(blocked)
+            self.assertEqual(caught.exception.code, 401)
+            self.assertNotIn(b"secret-token", caught.exception.read())
+        finally:
+            server.shutdown()
+            server.server_close()
+            if previous is None:
+                os.environ.pop("CURSOR_APP_ID", None)
+            else:
+                os.environ["CURSOR_APP_ID"] = previous
