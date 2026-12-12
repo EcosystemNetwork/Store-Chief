@@ -386,44 +386,6 @@
     status.append(button);
   }
 
-  const tourSteps = [
-    { page: "overview", text: "1 of 4. Overview. The sentence uses real counts. Right now that is 0 linked stores, 0 products, and sales not connected." },
-    { page: "stores", text: "2 of 4. Stores. Pick a shop. The profile link and the next step to sell are on the card. No shop has a product yet." },
-    { page: "overview", open: true, text: "3 of 4. Add store. The key name is read-only. Don't type a key. Save it in 1Password under that name." },
-    { page: "agent", text: "4 of 4. Agent desk. Ask a question. Nothing is posted or charged without your OK." },
-  ];
-  let tourIndex = -1;
-  const tour = document.querySelector("#tour");
-  function renderTour() {
-    const step = tourSteps[tourIndex];
-    if (!step) {
-      tour.hidden = true;
-      document.body.classList.remove("tour-on");
-      closeModal();
-      return;
-    }
-    tour.hidden = false;
-    document.body.classList.add("tour-on");
-    show(step.page);
-    if (step.open) openModal();
-    else closeModal();
-    document.querySelector("#tour-step").textContent = step.text;
-    document.querySelector("#tour-next").textContent = tourIndex === tourSteps.length - 1 ? "Done" : "Next";
-  }
-  function startTour() {
-    tourIndex = 0;
-    renderTour();
-  }
-  document.querySelector("#start-tour").addEventListener("click", startTour);
-  document.querySelector("#tour-next").addEventListener("click", () => {
-    tourIndex += 1;
-    renderTour();
-  });
-  document.querySelector("#tour-skip").addEventListener("click", () => {
-    tourIndex = tourSteps.length;
-    renderTour();
-  });
-
   async function load() {
     setStatus("Loading the desk…");
     let overview;
@@ -477,11 +439,9 @@
     }
   }
 
-  const params = new URLSearchParams(location.search);
   const start = (location.hash || "").replace("#", "");
   load().then(() => {
-    if (params.get("tour") === "1") startTour();
-    else if (start === "add") openModal();
+    if (start === "add") openModal();
     else if (document.getElementById(start)) show(start);
   });
 })();

@@ -173,17 +173,6 @@ input[readonly] { color: var(--violet); font-family: ui-monospace, monospace; }
 
 .status { max-width: 960px; margin: 0 auto; padding: 12px 32px 0; color: var(--muted); }
 .status.is-error { color: var(--error); }
-.tour[hidden] { display: none !important; }
-.tour {
-  position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 50;
-  display: flex; justify-content: space-between; gap: 16px; align-items: center;
-  background: #201e29; border: 1px solid var(--line); border-radius: 12px;
-  padding: 14px 16px; box-shadow: 0 16px 40px rgba(0,0,0,.35);
-}
-.tour p { margin: 0; }
-.tour div { display: flex; gap: 8px; }
-body.tour-on { padding-bottom: 96px; }
-
 @media (max-width: 900px) {
   .sidebar { display: none; }
   .shell { margin-left: 0; }
@@ -193,7 +182,7 @@ body.tour-on { padding-bottom: 96px; }
   .cards, .tiles { grid-template-columns: 1fr 1fr; }
   .page, .topbar, .status { padding-left: 16px; padding-right: 16px; }
   .row, .sale, .empty { align-items: flex-start; flex-direction: column; }
-  .ask, .tour { flex-direction: column; align-items: stretch; }
+  .ask { flex-direction: column; align-items: stretch; }
   .top-actions .chip { display: none; }
 }
 @media (max-width: 560px) {
