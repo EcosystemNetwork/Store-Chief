@@ -12,4 +12,4 @@ store-chief = "workshop.cli:main"
 include = ["workshop*"]
 
 [tool.setuptools.package-data]
-workshop = ["fixtures/*.json", "web/*", "templates/*"]
+workshop = ["fixtures/*.json", "web/*", "templates/*", "data/*.json", "brands/loar/*", "downloads/*.txt"]
