@@ -34,7 +34,9 @@
       if (button.closest(".nav")) button.setAttribute("aria-current", on ? "page" : "false");
     });
     const current = document.getElementById(page);
-    title.textContent = current ? current.getAttribute("data-title") : "Overview";
+    const name = current ? current.getAttribute("data-title") : "Overview";
+    title.textContent = name;
+    document.title = name + " — Store Chief";
   }
 
   document.querySelectorAll("[data-page]").forEach((button) => {
@@ -136,17 +138,29 @@
       return;
     }
     const [status] = pill(store);
-    const count = store.products_label === "not connected" ? "products are not connected" : store.products_label + " products in the " + (store.count_source === "live" ? "live count" : "saved snapshot");
-    summary.append(el("div", "empty", store.name + " is " + status.toLowerCase() + ". " + count + ". Sales for this store are not connected."));
+    const count = store.products_label === "not connected" ? "products are not connected" : store.products_label + " products";
+    const line = el("div", "empty");
+    const text = el("p", null, store.name + " is " + status.toLowerCase() + ". " + count + ". Sales for this store are not connected.");
+    line.append(text);
+    if (store.profile_url) {
+      const link = el("a", null, store.profile_url);
+      link.href = store.profile_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      line.append(link);
+    }
+    if (store.next_step) line.append(el("p", "muted", "Still needed to sell: " + store.next_step));
+    summary.append(line);
     const query = (document.querySelector("#product-search").value || "").toLowerCase();
     const rows = store.id === "store-chief" ? drafts : [];
     const matched = rows.filter((item) => item.title.toLowerCase().includes(query));
     if (!matched.length) {
       const box = el("div", "empty");
-      const message = store.secret_name && store.connection !== "linked"
-        ? "No products yet. Add your " + store.name + " key to see products."
+      const message = store.kind === "shop" || store.empty_state === "No products yet"
+        ? "No products yet."
         : "No product list is connected for " + store.name + ".";
       box.append(el("p", null, message));
+      if (store.next_step) box.append(el("p", "muted", store.next_step));
       if (store.secret_name && store.connection !== "linked") {
         const add = el("button", "ghost", "Add key");
         add.type = "button";
@@ -320,12 +334,71 @@
   });
   document.querySelector("#agent-copy").append(el("p", "explain", "Nothing is posted or charged without your OK."));
 
+  const status = document.querySelector("#status");
+  function setStatus(message, isError) {
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle("is-error", Boolean(isError));
+  }
+
+  const tourSteps = [
+    { page: "overview", text: "1 of 4. Overview. The sentence uses real counts. Right now that is 0 linked stores, 0 products, and sales not connected." },
+    { page: "stores", text: "2 of 4. Stores. Pick a shop. The profile link and the next step to sell are on the card. No shop has a product yet." },
+    { page: "overview", open: true, text: "3 of 4. Add store. The key name is read-only. Don't type a key. Save it in 1Password under that name." },
+    { page: "agent", text: "4 of 4. Agent desk. Ask a question. Nothing is posted or charged without your OK." },
+  ];
+  let tourIndex = -1;
+  const tour = document.querySelector("#tour");
+  function renderTour() {
+    const step = tourSteps[tourIndex];
+    if (!step) {
+      tour.hidden = true;
+      document.body.classList.remove("tour-on");
+      closeModal();
+      return;
+    }
+    tour.hidden = false;
+    document.body.classList.add("tour-on");
+    show(step.page);
+    if (step.open) openModal();
+    else closeModal();
+    document.querySelector("#tour-step").textContent = step.text;
+    document.querySelector("#tour-next").textContent = tourIndex === tourSteps.length - 1 ? "Done" : "Next";
+  }
+  function startTour() {
+    tourIndex = 0;
+    renderTour();
+  }
+  document.querySelector("#start-tour").addEventListener("click", startTour);
+  document.querySelector("#tour-next").addEventListener("click", () => {
+    tourIndex += 1;
+    renderTour();
+  });
+  document.querySelector("#tour-skip").addEventListener("click", () => {
+    tourIndex = tourSteps.length;
+    renderTour();
+  });
+
   async function load() {
-    const [overview, stores, commerce] = await Promise.all([
-      fetch("/api/overview"),
-      fetch("/api/stores"),
-      fetch("/api/commerce"),
-    ]);
+    setStatus("Loading the desk…");
+    let overview;
+    let stores;
+    let commerce;
+    try {
+      [overview, stores, commerce] = await Promise.all([
+        fetch("/api/overview"),
+        fetch("/api/stores"),
+        fetch("/api/commerce"),
+      ]);
+    } catch (error) {
+      setStatus("The desk could not load. Refresh the page.", true);
+      return;
+    }
+    if (!overview.ok || !stores.ok) {
+      setStatus("Sign in to see the desk. This page stays empty until the viewer is known.", true);
+    } else {
+      setStatus("");
+    }
     if (overview.ok) {
       const payload = await overview.json();
       renderHeadline(payload);
@@ -359,5 +432,11 @@
     }
   }
 
-  load();
+  const params = new URLSearchParams(location.search);
+  const start = (location.hash || "").replace("#", "");
+  load().then(() => {
+    if (params.get("tour") === "1") startTour();
+    else if (start === "add") openModal();
+    else if (document.getElementById(start)) show(start);
+  });
 })();

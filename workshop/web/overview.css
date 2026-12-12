@@ -25,6 +25,11 @@ body.app {
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--violet); }
+:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+.primary:focus-visible { outline-color: #23005c; }
 
 .sidebar {
   position: fixed;
@@ -166,15 +171,29 @@ input[readonly] { color: var(--violet); font-family: ui-monospace, monospace; }
 .secrets { display: flex; flex-wrap: wrap; gap: 8px; }
 .secrets span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 12px; }
 
+.status { max-width: 960px; margin: 0 auto; padding: 12px 32px 0; color: var(--muted); }
+.status.is-error { color: var(--error); }
+.tour {
+  position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 50;
+  display: flex; justify-content: space-between; gap: 16px; align-items: center;
+  background: #201e29; border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; box-shadow: 0 16px 40px rgba(0,0,0,.35);
+}
+.tour p { margin: 0; }
+.tour div { display: flex; gap: 8px; }
+body.tour-on { padding-bottom: 96px; }
+
 @media (max-width: 900px) {
   .sidebar { display: none; }
   .shell { margin-left: 0; }
   .mobile-nav { display: flex; }
+  .mobile-nav button { white-space: nowrap; flex: 0 0 auto; border-left: 0; }
   .sentence { font-size: 28px; line-height: 36px; }
   .cards, .tiles { grid-template-columns: 1fr 1fr; }
-  .page, .topbar { padding-left: 16px; padding-right: 16px; }
+  .page, .topbar, .status { padding-left: 16px; padding-right: 16px; }
   .row, .sale, .empty { align-items: flex-start; flex-direction: column; }
-  .ask { flex-direction: column; }
+  .ask, .tour { flex-direction: column; align-items: stretch; }
+  .top-actions .chip { display: none; }
 }
 @media (max-width: 560px) {
   .tiles, .cards { grid-template-columns: 1fr; }

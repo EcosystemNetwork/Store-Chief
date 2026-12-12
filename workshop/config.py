@@ -17,6 +17,11 @@ __all__ = [
     "runs_root",
 ]
 
+# Public ids, not secrets. Cults3D basic auth uses the nickname LOAR.
+# MyMiniFactory's published client id for this desk is store_chief.
+CULTS3D_USERNAME = "LOAR"
+MYMINIFACTORY_CLIENT_ID = "store_chief"
+
 # Names only. Values are never written next to these constants.
 POLICY: dict[str, tuple[str, ...]] = {
     "chief": (),

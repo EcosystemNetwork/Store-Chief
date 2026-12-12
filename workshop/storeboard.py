@@ -135,6 +135,30 @@ def _live_spec(platform_id: str, secret: str) -> tuple[str, dict] | None:
             f"https://{domain}/admin/api/2024-10/products/count.json",
             {"X-Shopify-Access-Token": secret},
         )
+    if platform_id == "cults3d":
+        from workshop.config import CULTS3D_USERNAME
+        import base64
+
+        token = base64.b64encode(f"{CULTS3D_USERNAME}:{secret}".encode()).decode()
+        return (
+            "https://cults3d.com/graphql",
+            {"Authorization": f"Basic {token}", "Content-Type": "application/json"},
+            json.dumps({"query": "{ myself { nick creationsBatch(limit: 1) { total } } }"}),
+        )
+    if platform_id == "myminifactory":
+        from workshop.config import CULTS3D_USERNAME, MYMINIFACTORY_CLIENT_ID
+
+        return (
+            f"https://www.myminifactory.com/api/v2/users/{CULTS3D_USERNAME}/objects?per_page=1&client_id={MYMINIFACTORY_CLIENT_ID}",
+            {"Authorization": f"Bearer {secret}"},
+        )
+    if platform_id == "patreon":
+        os.environ.get("PATREON_CLIENT_ID")
+        os.environ.get("PATREON_CLIENT_SECRET")
+        return (
+            "https://www.patreon.com/api/oauth2/v2/campaigns?fields%5Bcampaign%5D=creation_count",
+            {"Authorization": f"Bearer {secret}"},
+        )
     return None
 
 
@@ -150,14 +174,35 @@ def _parse_count(platform_id: str, body: bytes) -> int | None:
         if payload.get("success") is True and isinstance(products, list):
             return len(products)
         return None
+    if platform_id == "cults3d":
+        myself = payload.get("data", {}).get("myself") if isinstance(payload.get("data"), dict) else None
+        batch = myself.get("creationsBatch") if isinstance(myself, dict) else None
+        total = batch.get("total") if isinstance(batch, dict) else None
+        if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
+            return total
+        return None
+    if platform_id == "patreon":
+        data = payload.get("data")
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            attributes = data[0].get("attributes") if isinstance(data[0].get("attributes"), dict) else {}
+            total = attributes.get("creation_count")
+            if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
+                return total
+        return None
+    if platform_id == "myminifactory":
+        total = payload.get("total_count")
+        if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
+            return total
+        return None
     count = payload.get("count")
     if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
         return count
     return None
 
 
-def _default_fetch(url: str, headers: dict) -> tuple[int, bytes]:
-    request = urllib.request.Request(url, headers=headers)
+def _default_fetch(url: str, headers: dict, body: str | None = None) -> tuple[int, bytes]:
+    data = body.encode() if isinstance(body, str) else None
+    request = urllib.request.Request(url, data=data, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=4) as response:
             return response.status, response.read(200_000)
@@ -169,10 +214,11 @@ def live_product_count(platform_id: str, secret: str) -> int | None:
     spec = _live_spec(platform_id, secret)
     if spec is None:
         return None
-    url, headers = spec
+    url, headers = spec[0], spec[1]
+    extra = spec[2] if len(spec) > 2 else None
     fetch = _fetch or _default_fetch
     try:
-        status, body = fetch(url, headers)
+        status, body = fetch(url, headers, extra) if extra is not None else fetch(url, headers)
     except Exception:
         return None
     if status != 200:
@@ -206,16 +252,93 @@ def _connection(platform: dict | None, added: bool) -> tuple[str, str, bool]:
     return "not linked", secret_name, False
 
 
-def _products(store_id: str, platform_id: str, secret_name: str, linked: bool) -> dict:
+_SELLER_SHOPS = {
+    "cults3d",
+    "printables",
+    "thangs",
+    "cgtrader",
+    "myminifactory",
+    "kofi",
+    "mercari",
+    "unity",
+    "patreon",
+    "etsy",
+    "creative-market",
+    "fab",
+    "renderhub",
+    "ebay",
+    "gumroad",
+}
+_UNIT_STORE = {"creative_market": "creative-market", "unity_asset_store": "unity"}
+
+
+def _units() -> dict[str, dict]:
+    from pathlib import Path
+
+    payload = json.loads((Path(__file__).resolve().parent / "data" / "loar_units.json").read_text(encoding="utf-8"))
+    return {str(row.get("unit_id") or ""): row for row in payload.get("units") or []}
+
+
+def _unit_for(store_id: str) -> dict | None:
+    units = _units()
+    if store_id in units:
+        return units[store_id]
+    for unit_id, mapped in _UNIT_STORE.items():
+        if mapped == store_id:
+            return units.get(unit_id)
+    return None
+
+
+def _num_label(value) -> str:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return "not connected"
+
+
+def _shop_empty() -> dict:
+    return {
+        "products": 0,
+        "products_label": "0",
+        "count_source": "saved snapshot",
+        "empty_state": "No products yet",
+    }
+
+
+def _products(store_id: str, platform_id: str, secret_name: str, linked: bool, shop: bool) -> dict:
     if linked:
         count = live_product_count(platform_id, _secret_value(secret_name))
-        if count is None:
-            return {"products": None, "products_label": "not connected", "count_source": "live"}
-        return {"products": count, "products_label": str(count), "count_source": "live"}
+        if isinstance(count, int):
+            state = "No products yet" if count == 0 else ""
+            return {"products": count, "products_label": str(count), "count_source": "live", "empty_state": state}
     saved = _snapshot_counts().get(store_id)
-    if saved is None:
-        return {"products": None, "products_label": "not connected", "count_source": "none"}
-    return {"products": saved, "products_label": str(saved), "count_source": "saved snapshot"}
+    if isinstance(saved, int):
+        return {
+            "products": saved,
+            "products_label": str(saved),
+            "count_source": "saved snapshot",
+            "empty_state": "No products yet" if saved == 0 else "",
+        }
+    if shop:
+        return _shop_empty()
+    return {"products": None, "products_label": "not connected", "count_source": "none", "empty_state": ""}
+
+
+def _facts(store_id: str, blockers: list[str]) -> dict:
+    unit = _unit_for(store_id) or {}
+    steps = [step for step in blockers if step and "No products listed" not in step]
+    needs = unit.get("needs_login_or_api_for") or ""
+    next_step = steps[0] if steps else (needs or "")
+    url = unit.get("url")
+    return {
+        "handle": unit.get("handle") or "",
+        "profile_url": url if isinstance(url, str) and url.startswith("https://") else "",
+        "status": unit.get("status") or "",
+        "followers_label": _num_label(unit.get("followers_or_subscribers")),
+        "views_label": _num_label(unit.get("views")),
+        "posts_label": _num_label(unit.get("posts_or_videos")),
+        "next_step": next_step,
+        "personal": "owner" in str(unit.get("type") or "").lower(),
+    }
 
 
 def board() -> dict:
@@ -231,6 +354,7 @@ def board() -> dict:
             continue
         platform = platforms.get(store["id"])
         connection, secret_name, linked = _connection(platform, added=False)
+        shop = store["id"] in _SELLER_SHOPS
         item = {
             "id": store["id"],
             "name": store["platform"],
@@ -240,8 +364,12 @@ def board() -> dict:
             "secret_name": secret_name,
             "added": False,
             "removable": True,
+            "kind": "parked" if store.get("status") == "parked" else ("shop" if shop else "other"),
         }
-        item.update(_products(store["id"], store["id"], secret_name, linked))
+        item.update(_products(store["id"], store["id"], secret_name, linked, shop))
+        item.update(_facts(store["id"], list(store.get("blockers") or [])))
+        if item["profile_url"]:
+            item["url"] = item["profile_url"]
         rows.append(item)
     for store in added:
         if store["id"] in hidden:
@@ -258,8 +386,39 @@ def board() -> dict:
             "added": True,
             "removable": True,
         }
-        item.update(_products(store["id"], store["platform_id"], secret_name, linked))
+        item.update(_products(store["id"], store["platform_id"], secret_name, linked, shop=False))
+        item.update({"handle": "", "profile_url": store["url"], "status": "", "followers_label": "not connected", "views_label": "not connected", "posts_label": "not connected", "next_step": "", "personal": False, "kind": "added", "empty_state": item.get("empty_state") or ""})
         rows.append(item)
+    seen = {row["id"] for row in rows}
+    for unit_id, unit in _units().items():
+        store_id = _UNIT_STORE.get(unit_id, unit_id)
+        if store_id in seen or unit_id in seen:
+            continue
+        rows.append(
+            {
+                "id": unit_id,
+                "name": unit.get("platform") or unit_id,
+                "platform_id": unit_id,
+                "url": unit.get("url") or "",
+                "profile_url": unit.get("url") if str(unit.get("url") or "").startswith("https://") else "",
+                "handle": unit.get("handle") or "",
+                "status": unit.get("status") or "",
+                "connection": "not linked",
+                "secret_name": "",
+                "added": False,
+                "removable": False,
+                "kind": "unit",
+                "products": None,
+                "products_label": "not connected",
+                "count_source": "none",
+                "empty_state": "",
+                "followers_label": _num_label(unit.get("followers_or_subscribers")),
+                "views_label": _num_label(unit.get("views")),
+                "posts_label": _num_label(unit.get("posts_or_videos")),
+                "next_step": unit.get("needs_login_or_api_for") or "",
+                "personal": "owner" in str(unit.get("type") or "").lower(),
+            }
+        )
     linked_count = sum(1 for row in rows if row["connection"] == "linked")
     return {"linked_count": linked_count, "platforms": platform_choices(), "connections": rows}
 
@@ -346,11 +505,11 @@ def remove_store(store_id: str, confirm: bool) -> dict:
 def overview() -> dict:
     """Headline numbers for the owner. Missing totals stay 'not connected'."""
     links = board()
-    counts = [row["products"] for row in links["connections"] if isinstance(row["products"], int)]
-    complete = bool(links["connections"]) and len(counts) == len(links["connections"])
-    if complete:
+    shops = [row for row in links["connections"] if row.get("kind") == "shop"]
+    counts = [row["products"] for row in shops if isinstance(row["products"], int)]
+    if shops and len(counts) == len(shops):
         products = {"available": True, "label": str(sum(counts)), "source": "saved snapshot"}
-        if any(row["count_source"] == "live" for row in links["connections"]):
+        if any(row.get("count_source") == "live" for row in shops):
             products["source"] = "live"
     else:
         products = {"available": False, "label": "not connected", "source": "none"}

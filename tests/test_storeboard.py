@@ -45,8 +45,10 @@ class StoreBoardTests(unittest.TestCase):
         self.assertEqual(by_id["printables"]["products"], 0)
         self.assertEqual(by_id["printables"]["count_source"], "saved snapshot")
         self.assertEqual(by_id["cults3d"]["connection"], "not linked")
-        self.assertIsNone(by_id["cults3d"]["products"])
-        self.assertEqual(by_id["cults3d"]["products_label"], "not connected")
+        self.assertEqual(by_id["cults3d"]["products"], 0)
+        self.assertEqual(by_id["cults3d"]["empty_state"], "No products yet")
+        self.assertTrue(by_id["cults3d"]["profile_url"].startswith("https://cults3d.com/"))
+        self.assertIn("payout", by_id["cults3d"]["next_step"].lower())
         self.assertIn("etsy", {item["id"] for item in payload["platforms"]})
         self.assertIn("other", {item["id"] for item in payload["platforms"]})
         self.assertNotIn("wksec_", json.dumps(payload))
@@ -77,9 +79,9 @@ class StoreBoardTests(unittest.TestCase):
         failed = board()
         etsy = next(row for row in failed["connections"] if row["id"] == "etsy")
         self.assertEqual(etsy["connection"], "linked")
-        self.assertIsNone(etsy["products"])
-        self.assertEqual(etsy["products_label"], "not connected")
-        self.assertEqual(etsy["count_source"], "live")
+        self.assertEqual(etsy["products"], 0)
+        self.assertEqual(etsy["count_source"], "saved snapshot")
+        self.assertEqual(etsy["empty_state"], "No products yet")
 
     def test_add_validates_and_remove_needs_confirm(self):
         with self.assertRaises(Exception):
@@ -120,7 +122,7 @@ class StoreBoardTests(unittest.TestCase):
 
         payload = overview()
         self.assertEqual(payload["linked_count"], 0)
-        self.assertEqual(payload["products"]["label"], "not connected")
+        self.assertEqual(payload["products"]["label"], "0")
         self.assertEqual(payload["sales_month"]["label"], "not connected")
         self.assertEqual(payload["recent_sales"], [])
         self.assertEqual(payload["social"]["youtube_label"], "not connected")
@@ -128,6 +130,46 @@ class StoreBoardTests(unittest.TestCase):
         self.assertNotIn("186", blob)
         self.assertNotIn("12480", blob)
         self.assertNotIn("Dragon Keep", blob)
+
+    def test_snapshot_has_every_unit_and_seller_account(self):
+        import json
+        from pathlib import Path
+
+        from workshop.config import project_root
+        from workshop.stores import load_stores
+
+        root = project_root()
+        units = json.loads((root / "workshop" / "data" / "loar_units.json").read_text(encoding="utf-8"))["units"]
+        self.assertEqual(len(units), 24)
+        self.assertEqual(len({row["unit_id"] for row in units}), 24)
+        sellers = {
+            "cults3d",
+            "printables",
+            "thangs",
+            "patreon",
+            "etsy",
+            "cgtrader",
+            "myminifactory",
+            "kofi",
+            "fab",
+            "renderhub",
+            "creative-market",
+            "ebay",
+            "mercari",
+            "unity",
+            "gumroad",
+        }
+        stored = {store["id"] for store in load_stores()}
+        self.assertTrue(sellers <= stored)
+        self.assertEqual(len(sellers), 15)
+        parked = {"turbosquid", "daz", "makerworld"}
+        self.assertTrue(parked <= stored)
+        board_ids = {row["id"] for row in board()["connections"]}
+        self.assertTrue({row["unit_id"] if row["unit_id"] not in {"creative_market", "unity_asset_store"} else ("creative-market" if row["unit_id"] == "creative_market" else "unity") for row in units} <= board_ids)
+        for shop in ("cults3d", "kofi", "etsy", "gumroad", "printables"):
+            row = next(item for item in board()["connections"] if item["id"] == shop)
+            self.assertEqual(row["products"], 0)
+            self.assertTrue(row["profile_url"].startswith("https://"))
 
     def test_http_add_is_for_a_signed_in_viewer_and_rejects_a_key(self):
         server = make_server("127.0.0.1", 0, warmup_demo=False)

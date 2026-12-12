@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Store Chief — Overview</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%2313121c' width='32' height='32'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%2313121c' width='32' height='32' rx='8'/%3E%3Crect fill='%23a078ff' x='8' y='8' width='16' height='16' rx='4'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
@@ -40,6 +40,7 @@
       <h2 class="page-title" id="page-title">Overview</h2>
       <div class="top-actions">
         <span class="chip">LOAR</span>
+        <button type="button" class="ghost" id="start-tour">Demo tour</button>
         <button type="button" class="primary" id="open-add">Add store</button>
       </div>
     </header>
@@ -52,6 +53,7 @@
       <button type="button" data-page="settings">Settings</button>
     </nav>
 
+    <p id="status" class="status" role="status">Loading the desk…</p>
     <section class="page is-on" id="overview" data-title="Overview">
       <h1 class="sentence" id="headline">You have <span class="num">not connected</span> stores linked, <span class="num">not connected</span> products, and <span class="money">not connected</span> in sales this month.</h1>
       <p class="lede">Here is everything LOAR sells, in one place.</p>
@@ -112,25 +114,32 @@
     </section>
 
     <section class="page" id="products" data-title="Products">
+      <div class="section">
       <h2>Your products</h2>
-      <p class="explain">Drafts on the home shop, plus any product list a connected store actually returns.</p>
+      <p class="explain">Drafts on the home shop. Seller shops have no listings yet, so their count is 0.</p>
       <div class="glass" id="all-products"></div>
+      </div>
     </section>
 
     <section class="page" id="social" data-title="Social">
+      <div class="section">
       <h2>Social and YouTube</h2>
       <p class="explain">Public snapshot numbers only. A channel without a published count stays not connected.</p>
       <div class="cards" id="social-page-cards"></div>
       <p class="explain"><a href="/shop">Open the home shop</a></p>
+      </div>
     </section>
 
     <section class="page" id="agent" data-title="Agent desk">
+      <div class="section">
       <h2>Agent desk</h2>
       <p class="explain">Nothing is posted or charged without your OK. The tool connection is <a href="/mcp-desk">Grok Bot MCP</a>. Its header name is STORE_CHIEF_MCP_TOKEN. The leak check reads secrets leaked.</p>
       <div class="glass" id="agent-copy"></div>
+      </div>
     </section>
 
     <section class="page" id="settings" data-title="Settings">
+      <div class="section">
       <h2>Settings</h2>
       <p class="explain">Secret names only. Values stay in 1Password. The leak check reads secrets leaked.</p>
       <div class="secrets">
@@ -167,7 +176,15 @@
         <span>DISCORD_BOT_TOKEN</span>
         <span>OP_SERVICE_ACCOUNT_TOKEN</span>
       </div>
+      </div>
     </section>
+  </div>
+  <div id="tour" class="tour" hidden>
+    <p id="tour-step"></p>
+    <div>
+      <button type="button" class="ghost" id="tour-skip">Skip</button>
+      <button type="button" class="primary" id="tour-next">Next</button>
+    </div>
   </div>
 
   <div class="modal-back" id="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
