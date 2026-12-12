@@ -8,6 +8,9 @@ readme = "README.md"
 [project.scripts]
 store-chief = "workshop.cli:main"
 
+[tool.vercel]
+entrypoint = "app:handler"
+
 [tool.setuptools.packages.find]
 include = ["workshop*"]
 
