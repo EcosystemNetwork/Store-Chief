@@ -636,8 +636,27 @@ class CommerceTests(unittest.TestCase):
                 urllib.request.urlopen(forged)
             self.assertEqual(caught.exception.code, 401)
             download = payload["order"]["downloads"][0]["path"]
+            forged_download = urllib.request.Request(
+                f"http://127.0.0.1:{port}{download}",
+                headers={"x-cursor-identity": "not-a-signed-viewer"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(forged_download)
+            self.assertEqual(caught.exception.code, 401)
+            self.assertNotIn(b"ada@example.com", caught.exception.read())
+            forged_order = urllib.request.Request(
+                f"http://127.0.0.1:{port}/shop/order/{payload['order']['id']}",
+                headers={"x-cursor-identity": "not-a-signed-viewer"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(forged_order)
+            self.assertEqual(caught.exception.code, 401)
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{download}") as response:
                 self.assertIn(b"DRAFT", response.read())
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/shop/order/{payload['order']['id']}") as response:
+                page = response.read()
+            self.assertIn(payload["order"]["id"].encode(), page)
+            self.assertNotIn(b"ada@example.com", page)
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/orders") as response:
                 orders = json.load(response)["orders"]
             self.assertEqual(orders[0]["id"], payload["order"]["id"])

@@ -14,7 +14,7 @@ from pathlib import Path
 from workshop.commerce import get_order, place_order, reset, snapshot
 from workshop.config import project_root
 from workshop.leakcheck import find_leaks, redact
-from workshop.mcp_server import ENDPOINT_PATH, TOOLS, call_tool, reset_for_tests
+from workshop.mcp_server import ENDPOINT_PATH, TOOLS, ToolError, call_tool, research_limited, reset_for_tests
 from workshop.orchestrator import _covered
 from workshop.secrets import Vault, child_env
 from workshop.server import make_server
@@ -348,6 +348,49 @@ class McpTests(unittest.TestCase):
         self.assertFalse(result["posted"])
         self.assertEqual(result["secrets_leaked"], 0)
         self.assertNotIn(TOKEN, json.dumps(result))
+
+    def test_run_research_stops_at_the_desk_limit(self):
+        for _ in range(8):
+            self.assertFalse(research_limited())
+        with self.assertRaises(ToolError) as caught:
+            call_tool("run_research", {"brief": "hats under $20"})
+        self.assertIn("Too many runs", str(caught.exception))
+
+    def test_machine_token_does_not_open_the_desk_or_orders(self):
+        previous_app = os.environ.get("CURSOR_APP_ID")
+        os.environ["CURSOR_APP_ID"] = "app_test_store_chief"
+        from workshop.identity_gate import reset_for_tests as reset_identity
+
+        reset_identity()
+        try:
+            order = place_order(
+                [{"variant_id": "mini-stl", "qty": 1}],
+                {"name": "Demo Buyer", "email": "buyer@example.com"},
+                payment={"accepted": True, "charged": False, "provider": "demo"},
+            )
+            download = order["downloads"][0]["path"]
+            urls = (
+                f"http://127.0.0.1:{self.port}/mcp-desk",
+                f"http://127.0.0.1:{self.port}/api/mcp/desk",
+                f"http://127.0.0.1:{self.port}{download}",
+                f"http://127.0.0.1:{self.port}/shop/order/{order['id']}",
+            )
+            for url in urls:
+                request = urllib.request.Request(url, headers={"Authorization": f"Bearer {TOKEN}"})
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(request)
+                self.assertEqual(caught.exception.code, 401, url)
+                self.assertNotIn(b"buyer@example.com", caught.exception.read())
+            status, body, _headers = self._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            self.assertEqual(status, 200)
+            self.assertIn(b"tools", body)
+            self.assertNotIn(TOKEN.encode(), body)
+        finally:
+            if previous_app is None:
+                os.environ.pop("CURSOR_APP_ID", None)
+            else:
+                os.environ["CURSOR_APP_ID"] = previous_app
+            reset_identity()
 
     def _request(self, method, token=TOKEN):
         headers = {}

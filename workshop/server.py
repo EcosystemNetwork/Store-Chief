@@ -253,16 +253,22 @@ class DeskHandler(BaseHTTPRequestHandler):
         return
 
     def _guard(self, path: str) -> bool:
-        """Reject callers the desk cannot identify. /mcp keeps its bearer check."""
+        """Reject callers the desk cannot identify.
+
+        /mcp keeps its own bearer check. /api/kofi keeps the Ko-fi verification
+        token. The desk, order pages, and download links use the signed-in viewer,
+        the same check as checkout. The machine token does not open those.
+        """
         if path == "/mcp" or path == "/api/kofi":
             return False
-        if not (path.startswith("/api/") or path == "/mcp-desk"):
+        protected = (
+            path.startswith("/api/")
+            or path == "/mcp-desk"
+            or path.startswith("/shop/order/")
+            or path.startswith("/dl/")
+        )
+        if not protected:
             return False
-        if path in {"/api/mcp/desk", "/mcp-desk"}:
-            from workshop.mcp_server import authorized
-
-            if authorized(self.headers):
-                return False
         from workshop.identity_gate import viewer_verified
 
         if viewer_verified(self.headers):

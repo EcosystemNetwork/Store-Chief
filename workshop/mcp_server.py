@@ -17,6 +17,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any
@@ -50,6 +51,10 @@ _calls: deque[dict] = deque(maxlen=40)
 _sessions: dict[str, str] = {}
 _leak_hits = 0
 _leak_names: set[str] = set()
+_research_hits: list[float] = []
+_research_inflight = 0
+_RESEARCH_LIMIT = 8
+_RESEARCH_WINDOW = 60.0
 
 
 class ToolError(ValueError):
@@ -57,12 +62,25 @@ class ToolError(ValueError):
 
 
 def reset_for_tests() -> None:
-    global _leak_hits
+    global _leak_hits, _research_inflight
     with _lock:
         _calls.clear()
         _sessions.clear()
         _leak_hits = 0
         _leak_names.clear()
+        _research_hits.clear()
+        _research_inflight = 0
+
+
+def research_limited() -> bool:
+    """Same pace as the desk: eight research runs a minute, two at once."""
+    now = time.monotonic()
+    with _lock:
+        _research_hits[:] = [stamp for stamp in _research_hits if now - stamp < _RESEARCH_WINDOW]
+        if len(_research_hits) >= _RESEARCH_LIMIT:
+            return True
+        _research_hits.append(now)
+    return False
 
 
 def _now() -> str:
@@ -389,22 +407,33 @@ def tool_get_leak_meter(_arguments: dict) -> dict:
 def tool_run_research(arguments: dict) -> dict:
     from workshop.orchestrator import execute
 
+    global _research_inflight
     workspace_id = _workspace(arguments)
     text = _clip(arguments.get("brief"), 240)
     if not text:
         raise ToolError("brief is required")
+    if research_limited():
+        raise ToolError("Too many runs. Wait a minute and try again.")
+    with _lock:
+        if _research_inflight >= 2:
+            raise ToolError("The desk is already running two briefs.")
+        _research_inflight += 1
     try:
-        result = execute(text, "demo", catalog_source="fixture")
-    except Exception as exc:
-        message = scrub_text(str(exc))[:300] or "Research failed"
-        return {
-            "workspace_id": workspace_id,
-            "status": "error",
-            "posted": False,
-            "secrets_leaked": 0,
-            "error": message,
-            "note": "Demo research. Nothing was posted.",
-        }
+        try:
+            result = execute(text, "demo", catalog_source="fixture")
+        except Exception as exc:
+            message = scrub_text(str(exc))[:300] or "Research failed"
+            return {
+                "workspace_id": workspace_id,
+                "status": "error",
+                "posted": False,
+                "secrets_leaked": 0,
+                "error": message,
+                "note": "Demo research. Nothing was posted.",
+            }
+    finally:
+        with _lock:
+            _research_inflight -= 1
     accepted = [
         {"title": item.get("title"), "final_price": item.get("final_price")}
         for item in result.get("accepted") or []
