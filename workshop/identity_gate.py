@@ -28,6 +28,10 @@ def viewer_verified(headers) -> bool:
         value = headers.get(name) if headers is not None else None
         if isinstance(value, str) and value:
             presented[name] = value
+    if not presented:
+        cookie = _cookie_token(headers)
+        if cookie:
+            presented["x-cursor-identity-v2"] = cookie
     if _local_dev() and not presented and _dev_open is True:
         return True
     try:
@@ -52,6 +56,20 @@ def viewer_verified(headers) -> bool:
     if _local_dev() and not presented and ok:
         _dev_open = True
     return ok
+
+
+def _cookie_token(headers) -> str:
+    """A Cursor identity cookie, if the host sent the viewer that way."""
+    raw = headers.get("Cookie") if headers is not None else ""
+    if not isinstance(raw, str) or not raw:
+        return ""
+    for part in raw.split(";"):
+        name, _, value = part.strip().partition("=")
+        if not value or value.count(".") != 2 or len(value) < 40:
+            continue
+        if "identity" in name.lower() or "cursor" in name.lower():
+            return value.strip()
+    return ""
 
 
 def reset_for_tests() -> None:

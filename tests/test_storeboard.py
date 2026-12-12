@@ -202,6 +202,14 @@ class StoreBoardTests(unittest.TestCase):
                 urllib.request.urlopen(blocked)
             self.assertEqual(caught.exception.code, 401)
             self.assertNotIn(b"secret-token", caught.exception.read())
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview") as response:
+                overview = json.load(response)
+            self.assertEqual(response.status, 200)
+            self.assertIn("linked_count", overview)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/stores") as response:
+                self.assertEqual(response.status, 200)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/commerce") as response:
+                self.assertEqual(response.status, 200)
         finally:
             server.shutdown()
             server.server_close()

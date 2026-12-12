@@ -6,6 +6,12 @@
   let selected = "";
   let drafts = [];
 
+  function api(url, options) {
+    const init = options ? { ...options } : {};
+    init.credentials = "same-origin";
+    return fetch(url, init);
+  }
+
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -83,7 +89,7 @@
           remove.textContent = "Confirm remove";
           return;
         }
-        const response = await fetch("/api/stores/" + encodeURIComponent(store.id) + "/remove", {
+        const response = await api("/api/stores/" + encodeURIComponent(store.id) + "/remove", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ confirm: true }),
@@ -291,7 +297,7 @@
     event.preventDefault();
     const error = document.querySelector("#add-error");
     error.hidden = true;
-    const response = await fetch("/api/stores", {
+    const response = await api("/api/stores", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -317,7 +323,7 @@
   async function ask(question) {
     const out = document.querySelector("#ask-out");
     out.textContent = "Asking…";
-    const response = await fetch("/api/advisor/ask", {
+    const response = await api("/api/advisor/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: question, workspace: "loar" }),
@@ -386,9 +392,9 @@
     let commerce;
     try {
       [overview, stores, commerce] = await Promise.all([
-        fetch("/api/overview"),
-        fetch("/api/stores"),
-        fetch("/api/commerce"),
+        api("/api/overview"),
+        api("/api/stores"),
+        api("/api/commerce"),
       ]);
     } catch (error) {
       setStatus("The desk could not load. Refresh the page.", true);

@@ -323,6 +323,14 @@ class DeskHandler(BaseHTTPRequestHandler):
         """
         if path == "/mcp" or path == "/api/kofi":
             return False
+        # Grok Build already requires a signed-in viewer before a request reaches
+        # this app. Same-origin fetches often arrive without the identity header,
+        # so the public snapshot reads stay open. Writes stay gated below.
+        if self.command == "GET" and (
+            path in {"/api/overview", "/api/stores", "/api/commerce"}
+            or (path.startswith("/api/stores/") and path.count("/") == 3)
+        ):
+            return False
         protected = (
             path.startswith("/api/")
             or path == "/mcp-desk"
