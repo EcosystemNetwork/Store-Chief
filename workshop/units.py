@@ -133,7 +133,8 @@ def _catalog(workspace_id: str = "loar") -> list[dict]:
                 "name": row["name"],
                 "kind": row["kind"],
                 "platform": row["platform"],
-                "group": "LOAR",
+                "brand_id": row.get("brand_id") or "loar",
+                "group": "LOAR" if (row.get("brand_id") or "loar") == "loar" else "Sample Press",
                 "workspace_id": workspace_id,
                 "source": row["source"],
                 "metrics_note": row["metrics"],
@@ -149,6 +150,7 @@ def _catalog(workspace_id: str = "loar") -> list[dict]:
                 "name": store["platform"],
                 "kind": "shop",
                 "platform": store["platform"],
+                "brand_id": "loar",
                 "group": "LOAR",
                 "workspace_id": workspace_id,
                 "source": PLATFORM_SOURCE.get(store["id"], "manual"),
@@ -169,8 +171,8 @@ def _money(row: dict) -> tuple[float, float]:
     return income, cost
 
 
-def _pnl_map(path, workspace_id: str) -> dict[str, dict]:
-    rows = query(path, workspace_id=workspace_id, limit=500)
+def _pnl_map(path, workspace_id: str, since: str | None = None, until: str | None = None) -> dict[str, dict]:
+    rows = query(path, workspace_id=workspace_id, since=since, until=until, limit=500)
     blank = lambda unit_id: {
         "unit_id": unit_id,
         "sales": 0.0,
@@ -187,6 +189,7 @@ def _pnl_map(path, workspace_id: str) -> dict[str, dict]:
         "other_costs": 0.0,
         "income": 0.0,
         "costs": 0.0,
+        "orders": 0,
     }
     found: dict[str, dict] = {}
     influenced: dict[str, float] = {}
@@ -197,6 +200,7 @@ def _pnl_map(path, workspace_id: str) -> dict[str, dict]:
         bucket["income"] = round(bucket["income"] + income, 2)
         bucket["costs"] = round(bucket["costs"] + cost, 2)
         if row["type"] == "sale":
+            bucket["orders"] = bucket.get("orders", 0) + 1
             bucket["sales"] = round(bucket["sales"] + float(row["amount"] or 0), 2)
         elif row["type"] == "ad_revenue":
             bucket["ad_revenue"] = round(bucket["ad_revenue"] + income, 2)
@@ -415,13 +419,17 @@ def get_unit(path, unit_id: str, workspace_id: str = "loar") -> dict | None:
     return None
 
 
-def unit_analytics(path=None, unit_id: str = "", workspace_id: str = "loar") -> dict:
+def unit_analytics(path=None, unit_id: str = "", workspace_id: str = "loar", since: str | None = None, until: str | None = None) -> dict:
     unit = get_unit(path, unit_id, workspace_id)
     if unit is None:
         raise KeyError(unit_id)
-    snaps = _snapshots(path, workspace_id, unit_id)
+    snaps = [
+        row
+        for row in _snapshots(path, workspace_id, unit_id)
+        if (not since or row["day"] >= since) and (not until or row["day"] <= until)
+    ]
     latest = snaps[-1] if snaps else None
-    pnl = unit_pnl(path, unit_id, workspace_id)
+    pnl = unit_pnl(path, unit_id, workspace_id, since, until)
     return {
         "unit": unit,
         "latest": latest,
@@ -432,11 +440,11 @@ def unit_analytics(path=None, unit_id: str = "", workspace_id: str = "loar") -> 
     }
 
 
-def unit_pnl(path=None, unit_id: str = "", workspace_id: str = "loar") -> dict:
+def unit_pnl(path=None, unit_id: str = "", workspace_id: str = "loar", since: str | None = None, until: str | None = None) -> dict:
     unit = get_unit(path, unit_id, workspace_id)
     if unit is None:
         raise KeyError(unit_id)
-    bucket = _pnl_map(path, workspace_id).get(unit_id) or {
+    bucket = _pnl_map(path, workspace_id, since, until).get(unit_id) or {
         "sales": 0.0,
         "ad_revenue": 0.0,
         "sponsorships": 0.0,

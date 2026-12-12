@@ -158,7 +158,9 @@ Checklist, one item in the vault, then the variable in the Environment named abo
 
 The sample books already show the YouTube video **Cinematic mini tour** driving an $8 mini sale through the tracked link `loar-yt-mini`. The Social section of the desk lists accounts, the calendar, and that revenue. `get_social_summary` and the daily brief say the same thing.
 
-Each shop and channel is its own business unit under LOAR. The home dashboard rolls up income, profit, and audience growth, and a row opens that unit’s analytics and P&L. YouTube views, watch time, subscribers, and estimated revenue are Analytics API metrics. Thumbnail CTR is the Reporting API reach report. RPM is derived. X impressions and followers are API v2; creator payouts are manual. TikTok views and followers are the Display API; Creator Rewards are manual. Grok Bot can call `list_business_units`, `get_unit_analytics`, and `get_unit_pnl`.
+The hierarchy is workspace, then brand, then business unit. LOAR is the demo brand, and the home screen is that brand: revenue, profit, margin, audience, views, engagement, orders, top products, top content, and one timeline. Each unit contributes one audience number, one engagement number, and one revenue number, with the source beside it. `get_brand_dashboard` and `compare_brands` read the same view. Sample Press is a second sample brand so the comparison has two columns. It is not a shop.
+
+Each shop and channel is its own business unit under its brand. A row opens that unit’s analytics and P&L. YouTube views, watch time, subscribers, and estimated revenue are Analytics API metrics. Thumbnail CTR is the Reporting API reach report. RPM is derived. X impressions and followers are API v2; creator payouts are manual. TikTok views and followers are the Display API; Creator Rewards are manual. Grok Bot can call `list_business_units`, `get_unit_analytics`, and `get_unit_pnl`.
 
 ```bash
 op run --environment "$OP_ENVIRONMENT_TRACKER" -- python3 -m workshop serve

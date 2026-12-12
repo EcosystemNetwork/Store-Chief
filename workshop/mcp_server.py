@@ -665,6 +665,37 @@ def tool_import_csv(arguments: dict) -> dict:
     return result
 
 
+def tool_get_brand_dashboard(arguments: dict) -> dict:
+    from workshop.brands import brand_dashboard
+
+    workspace_id = _workspace(arguments)
+    brand_id = _clip(arguments.get("brand_id") or "loar", 40)
+    since = _day(arguments.get("since"), "since")
+    until = _day(arguments.get("until"), "until")
+    try:
+        return brand_dashboard(brand_id=brand_id, workspace_id=workspace_id, since=since, until=until)
+    except KeyError as exc:
+        raise ToolError("Unknown brand") from exc
+
+
+def tool_compare_brands(arguments: dict) -> dict:
+    from workshop.brands import compare_brands
+
+    workspace_id = _workspace(arguments)
+    raw = arguments.get("brand_ids") or arguments.get("brands") or ["loar", "sample-press"]
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",") if part.strip()]
+    if not isinstance(raw, list) or not raw:
+        raise ToolError("brand_ids is required")
+    ids = [_clip(item, 40) for item in raw[:8]]
+    since = _day(arguments.get("since"), "since")
+    until = _day(arguments.get("until"), "until")
+    try:
+        return compare_brands(brand_ids=ids, workspace_id=workspace_id, since=since, until=until)
+    except KeyError as exc:
+        raise ToolError("Unknown brand") from exc
+
+
 def tool_list_business_units(arguments: dict) -> dict:
     from workshop.units import list_business_units, rollup
 
@@ -1008,6 +1039,34 @@ TOOLS: list[dict] = [
             ["question"],
         ),
         "handler": tool_ask_chief,
+    },
+    {
+        "name": "get_brand_dashboard",
+        "description": "The brand screen: revenue, profit, margin, audience, views, engagement, orders, top products, top content, and the activity timeline. Metrics are normalized so units can be summed. Pass since and until as YYYY-MM-DD.",
+        "inputSchema": _schema(
+            {
+                "brand_id": {"type": "string", "description": "Brand id. Defaults to loar."},
+                "since": {"type": "string", "description": "Inclusive start date, YYYY-MM-DD."},
+                "until": {"type": "string", "description": "Inclusive end date, YYYY-MM-DD."},
+            }
+        ),
+        "handler": tool_get_brand_dashboard,
+    },
+    {
+        "name": "compare_brands",
+        "description": "Compare brands in the workspace on revenue, profit, audience, views, engagement, and orders. LOAR is the demo brand. Sample Press is a second sample brand, not a shop.",
+        "inputSchema": _schema(
+            {
+                "brand_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Brand ids. Defaults to loar and sample-press.",
+                },
+                "since": {"type": "string"},
+                "until": {"type": "string"},
+            }
+        ),
+        "handler": tool_compare_brands,
     },
     {
         "name": "list_business_units",

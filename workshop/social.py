@@ -266,6 +266,7 @@ def top_content(path=None, workspace_id: str = "loar", limit: int = 8) -> dict:
                 "sales": money.get("sales", 0),
                 "product": post["product"],
                 "status": post["status"],
+                "posted_at": post.get("posted_at") or "",
                 "posted": post["status"] == "posted",
             }
         )

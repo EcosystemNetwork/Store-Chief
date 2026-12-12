@@ -43,6 +43,8 @@ REQUIRED = {
     "add_manual_entry",
     "import_csv",
     "ask_chief",
+    "get_brand_dashboard",
+    "compare_brands",
     "list_business_units",
     "get_unit_analytics",
     "get_unit_pnl",

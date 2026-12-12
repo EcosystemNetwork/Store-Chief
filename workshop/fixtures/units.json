@@ -11,7 +11,8 @@
     {"id": "pinterest", "name": "Pinterest", "kind": "channel", "platform": "Pinterest", "source": "api", "metrics": "API v5 pin and user analytics: impressions, saves, outbound clicks, followers."},
     {"id": "discord", "name": "Discord", "kind": "community", "platform": "Discord", "source": "api", "metrics": "Official guild endpoint returns member counts. Post analytics are manual."},
     {"id": "patreon", "name": "Patreon", "kind": "community", "platform": "Patreon", "source": "api", "metrics": "Community. Membership income is Patreon API v2, not a storefront."},
-    {"id": "kofi", "name": "Ko-fi", "kind": "community", "platform": "Ko-fi", "source": "webhook", "metrics": "Community. Tips arrive by webhook. Ko-fi has no REST analytics API."}
+    {"id": "kofi", "name": "Ko-fi", "kind": "community", "platform": "Ko-fi", "source": "webhook", "metrics": "Community. Tips arrive by webhook. Ko-fi has no REST analytics API."},
+    {"id": "sample-notes", "name": "Sample Notes", "kind": "channel", "platform": "Notes", "source": "manual", "brand_id": "sample-press", "metrics": "Sample second brand. Audience is entered by hand. Not a connected shop."}
   ],
   "snapshots": [
     {"unit_id": "youtube", "day": "2026-12-05", "views": 210, "watch_minutes": 70, "ctr": 0.038, "subscribers": 1234, "impressions": 4200, "engagement": 0.06, "rpm": 2.1, "estimated_revenue": 0.44},
@@ -29,7 +30,9 @@
     {"unit_id": "tiktok", "day": "2026-12-11", "views": 1700, "watch_minutes": 0, "ctr": null, "subscribers": 890, "impressions": 1700, "engagement": 0.08, "rpm": null, "estimated_revenue": null},
     {"unit_id": "instagram", "day": "2026-12-10", "views": 800, "watch_minutes": 0, "ctr": null, "subscribers": 522, "impressions": 2100, "engagement": 0.05, "rpm": null, "estimated_revenue": null},
     {"unit_id": "instagram", "day": "2026-12-11", "views": 640, "watch_minutes": 0, "ctr": null, "subscribers": 540, "impressions": 1800, "engagement": 0.04, "rpm": null, "estimated_revenue": null},
-    {"unit_id": "pinterest", "day": "2026-12-11", "views": 300, "watch_minutes": 0, "ctr": 0.02, "subscribers": 150, "impressions": 2400, "engagement": 0.03, "rpm": null, "estimated_revenue": null}
+    {"unit_id": "pinterest", "day": "2026-12-11", "views": 300, "watch_minutes": 0, "ctr": 0.02, "subscribers": 150, "impressions": 2400, "engagement": 0.03, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "discord", "day": "2026-12-11", "views": 0, "watch_minutes": 0, "ctr": null, "subscribers": 86, "impressions": 0, "engagement": null, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "sample-notes", "day": "2026-12-11", "views": 100, "watch_minutes": 0, "ctr": null, "subscribers": 40, "impressions": 200, "engagement": 0.05, "rpm": null, "estimated_revenue": null}
   ],
   "entries": [
     {"store_id": "youtube", "type": "ad_revenue", "amount": 6.93, "timestamp": "2026-12-11T23:00:00Z", "external_id": "fixture:youtube:ad-revenue:week", "source": "fixture", "title": "Sample YouTube estimated revenue, YPP", "status": "sample"},
@@ -38,6 +41,7 @@
     {"store_id": "x-loar", "type": "creator_payout", "amount": 6.2, "timestamp": "2026-12-11T08:00:00Z", "external_id": "fixture:x-loar:payout:1", "source": "manual", "title": "Sample X creator payout, not in API v2", "status": "manual"},
     {"store_id": "tiktok", "type": "creator_payout", "amount": 3.1, "timestamp": "2026-12-11T08:00:00Z", "external_id": "fixture:tiktok:rewards:1", "source": "manual", "title": "Sample TikTok creator reward, not in the Display API", "status": "manual"},
     {"store_id": "instagram", "type": "contractor", "amount": 22, "timestamp": "2026-12-09T00:00:00Z", "external_id": "fixture:instagram:contractor:1", "source": "manual", "title": "Sample edit, contractor", "status": "manual"},
-    {"store_id": "facebook", "type": "ad_spend", "amount": 18, "timestamp": "2026-12-08T00:00:00Z", "external_id": "fixture:facebook:ad:1", "source": "manual", "title": "Sample Facebook ad spend", "status": "manual"}
+    {"store_id": "facebook", "type": "ad_spend", "amount": 18, "timestamp": "2026-12-08T00:00:00Z", "external_id": "fixture:facebook:ad:1", "source": "manual", "title": "Sample Facebook ad spend", "status": "manual"},
+    {"store_id": "sample-notes", "type": "sponsorship", "amount": 5, "timestamp": "2026-12-11T12:00:00Z", "external_id": "fixture:sample-notes:sponsorship:1", "source": "manual", "title": "Sample Press sponsorship, entered by hand", "status": "manual"}
   ]
 }

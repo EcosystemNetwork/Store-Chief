@@ -163,12 +163,12 @@ button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
 
 .section-label.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 
-.kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .kpi div { background: #241f33; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; min-width: 0; }
 .kpi span { color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .kpi strong { display: block; font-family: Fraunces, serif; font-size: 32px; margin-top: 4px; }
 .chart { width: 100%; height: 180px; display: block; }
-.chart .income { fill: none; stroke: #b7c0de; stroke-width: 3; }
+.chart .income, .chart .views { fill: none; stroke: #b7c0de; stroke-width: 3; }
 .chart .profit { fill: none; stroke: #e7c27a; stroke-width: 3; }
 .chart-card { min-height: 180px; }
 #unit-table th { cursor: pointer; }

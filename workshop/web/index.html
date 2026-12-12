@@ -44,10 +44,27 @@
     <main>
       <section id="home">
         <div class="section-label row">
-          <span>LOAR</span>
-          <span class="muted">Each shop and channel is its own business. Sample analytics.</span>
+          <span id="brand-name">LOAR</span>
+          <span class="muted">Workspace, then brand, then each shop and channel.</span>
         </div>
+        <form id="range-form" class="filters">
+          <label for="range-since">From</label>
+          <input id="range-since" type="date" value="2026-12-01" aria-label="From">
+          <label for="range-until">To</label>
+          <input id="range-until" type="date" value="2026-12-12" aria-label="To">
+          <button type="submit">Apply</button>
+        </form>
         <div class="kpi" id="kpi"></div>
+        <div class="split">
+          <div>
+            <div class="section-label">Where the numbers come from</div>
+            <div class="panel" id="source-breakdown"><p class="muted">Audience, engagement, and revenue by unit.</p></div>
+          </div>
+          <div>
+            <div class="section-label">Brands</div>
+            <div class="panel" id="brand-compare"><p class="muted">LOAR compared with any other brand in the workspace.</p></div>
+          </div>
+        </div>
         <p class="panel" id="unit-insight">The chief compares the units once the ledger loads.</p>
         <div class="split">
           <div>
@@ -55,10 +72,22 @@
             <div class="panel chart-card" id="chart-money"></div>
           </div>
           <div>
+            <div class="section-label">Views</div>
+            <div class="panel chart-card" id="chart-views"></div>
+          </div>
+        </div>
+        <div class="split">
+          <div>
+            <div class="section-label">Top products</div>
+            <div class="panel" id="top-products"></div>
+          </div>
+          <div>
             <div class="section-label">Top content</div>
             <div class="panel" id="chart-content"></div>
           </div>
         </div>
+        <div class="section-label">Activity</div>
+        <ol class="log" id="brand-timeline"></ol>
         <div class="section-label row">
           <span>Business units</span>
           <span class="muted">Click a row. Sort by the column headers.</span>

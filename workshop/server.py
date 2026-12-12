@@ -360,6 +360,9 @@ class DeskHandler(BaseHTTPRequestHandler):
             payload["units"] = insight()
             self._json(200, payload)
             return
+        if path == "/api/brands" or path == "/api/brands/compare" or path.startswith("/api/brands/"):
+            self._brand(path)
+            return
         if path == "/api/units":
             from workshop.units import dashboard
 
@@ -372,8 +375,18 @@ class DeskHandler(BaseHTTPRequestHandler):
             if not unit_id or "/" in unit_id or len(unit_id) > 40:
                 self._json(404, {"error": "Unknown business unit"})
                 return
+            since = None
+            until = None
+            for part in urlparse(self.path).query.split("&"):
+                if "=" not in part:
+                    continue
+                key, value = part.split("=", 1)
+                if unquote(key) == "since":
+                    since = unquote(value) or None
+                elif unquote(key) == "until":
+                    until = unquote(value) or None
             try:
-                self._json(200, unit_analytics(unit_id=unit_id))
+                self._json(200, unit_analytics(unit_id=unit_id, since=since, until=until))
             except KeyError:
                 self._json(404, {"error": "Unknown business unit"})
             return
@@ -567,6 +580,43 @@ class DeskHandler(BaseHTTPRequestHandler):
             return
         self._record_native(order, str(payload.get("link") or ""))
         self._json(200, {"order": order, "charged": False})
+
+    def _brand(self, path: str) -> None:
+        from workshop.brands import compare_brands, brand_dashboard, list_brands
+
+        params = {}
+        for part in urlparse(self.path).query.split("&"):
+            if "=" not in part or not part:
+                continue
+            key, value = part.split("=", 1)
+            params[unquote(key)] = unquote(value)
+        since = params.get("since") or None
+        until = params.get("until") or None
+        if since and (len(since) != 10 or since[4] != "-" or since[7] != "-"):
+            self._json(400, {"error": "since must be YYYY-MM-DD"})
+            return
+        if until and (len(until) != 10 or until[4] != "-" or until[7] != "-"):
+            self._json(400, {"error": "until must be YYYY-MM-DD"})
+            return
+        if path == "/api/brands":
+            self._json(200, {"workspace_id": "loar", "brands": list_brands()})
+            return
+        if path == "/api/brands/compare":
+            raw = params.get("ids") or "loar,sample-press"
+            ids = [item for item in raw.split(",") if item][:8]
+            try:
+                self._json(200, compare_brands(brand_ids=ids, since=since, until=until))
+            except KeyError:
+                self._json(404, {"error": "Unknown brand"})
+            return
+        brand_id = path[len("/api/brands/") :]
+        if not brand_id or "/" in brand_id or len(brand_id) > 40:
+            self._json(404, {"error": "Unknown brand"})
+            return
+        try:
+            self._json(200, brand_dashboard(brand_id=brand_id, since=since, until=until))
+        except KeyError:
+            self._json(404, {"error": "Unknown brand"})
 
     def _social_link(self) -> None:
         from workshop.social import SocialError, build_tracked_link
