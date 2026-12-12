@@ -3,14 +3,17 @@
 Streamable HTTP lives at POST /mcp. Local clients use `python3 -m workshop mcp`,
 which speaks newline-delimited JSON-RPC on stdin and stdout.
 
-The bearer token is STORE_CHIEF_MCP_TOKEN. This module compares it and never
-writes it to a log, a response, or the ledger. Approval-gated tools return a
-pending id. approve_action does nothing unless confirm is true, and even then
-demo mode does not send, post, or charge.
+The bearer token is STORE_CHIEF_MCP_TOKEN. It must be at least 32 characters.
+Generate it with `python3 -c 'import secrets;print(secrets.token_urlsafe(48))'`
+and keep it only in 1Password. This module compares it and never writes it to
+a log, a response, or the ledger. The token opens POST /mcp only. Read tools
+answer there. Ledger writes, refunds, approvals, and anything that would post,
+send, or charge stay pending until the signed-in desk confirms them.
 """
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
@@ -24,9 +27,8 @@ from typing import Any
 
 from workshop.advisor import WORKSPACES, answer, brief
 from workshop.config import ALL_SECRET_NAMES
-from workshop.connectors import import_csv
 from workshop.leakcheck import find_leaks, leak_line, redact
-from workshop.ledger import connect, ensure_sample, listing_health, query, record, record_many, save_draft, summary
+from workshop.ledger import connect, ensure_sample, listing_health, query, save_draft, summary
 from workshop.listings import draft_listing
 from workshop.stores import StoreError, get_store, load_stores, sign_in_label
 
@@ -87,8 +89,16 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_MIN_TOKEN = 32
+
+
 def _token() -> str:
     return (os.environ.get("STORE_CHIEF_MCP_TOKEN") or "").strip()
+
+
+def token_ready() -> bool:
+    """True when the bearer secret is set and at least 32 characters."""
+    return len(_token()) >= _MIN_TOKEN
 
 
 def _watch() -> dict[str, str]:
@@ -224,7 +234,9 @@ def _would_line(action: str, detail: str) -> str:
 def _pending(action: str, workspace_id: str, detail: str, payload: dict) -> dict:
     summary = scrub_text(_would_line(action, detail))
     approval_id = "appr_" + secrets.token_hex(8)
-    stored = json.dumps(scrub(payload))[:2000]
+    stored = json.dumps(scrub(payload))
+    if len(stored) > 100_000:
+        raise ToolError("That request is too large to queue")
     with connect() as conn:
         _ensure_approvals(conn)
         conn.execute(
@@ -570,19 +582,41 @@ def tool_post_listing(arguments: dict) -> dict:
 
 
 def tool_approve_action(arguments: dict) -> dict:
+    """The machine token never confirms. The signed-in desk does that."""
     approval_id = _clip(arguments.get("id") or arguments.get("approval_id"), 40)
     if not approval_id.startswith("appr_") or len(approval_id) != 21:
         raise ToolError("Unknown approval")
-    confirmed = arguments.get("confirm") is True
+    with connect() as conn:
+        _ensure_approvals(conn)
+        row = conn.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+    if row is None:
+        raise ToolError("Unknown approval")
+    return {
+        "approval_id": approval_id,
+        "status": "pending",
+        "action": row["action"],
+        "confirm": False,
+        "posted": False,
+        "sent": False,
+        "charged": False,
+        "acted": False,
+        "would": row["summary"],
+        "result": "The machine token cannot approve this. Confirm it on the signed-in desk.",
+    }
+
+
+def confirm_approval(approval_id: str, confirm: bool) -> dict:
+    """Run a pending action. Only the signed-in desk calls this."""
+    if not approval_id.startswith("appr_") or len(approval_id) != 21:
+        raise ToolError("Unknown approval")
     with connect() as conn:
         _ensure_approvals(conn)
         row = conn.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
     if row is None:
         raise ToolError("Unknown approval")
     if row["status"] == "approved" and row["result"]:
-        stored = json.loads(row["result"])
-        return stored
-    if not confirmed:
+        return json.loads(row["result"])
+    if confirm is not True:
         return {
             "approval_id": approval_id,
             "status": "pending",
@@ -596,7 +630,7 @@ def tool_approve_action(arguments: dict) -> dict:
             "result": "Approval was not confirmed. Nothing changed.",
         }
     payload = json.loads(row["payload"] or "{}")
-    outcome = _apply_demo(row["action"], payload, row["summary"])
+    outcome = _apply_demo(row["action"], payload, row["summary"], row["workspace_id"])
     outcome["approval_id"] = approval_id
     encoded = json.dumps(outcome)
     with connect() as conn:
@@ -608,7 +642,7 @@ def tool_approve_action(arguments: dict) -> dict:
     return outcome
 
 
-def _apply_demo(action: str, payload: dict, summary: str) -> dict:
+def _apply_demo(action: str, payload: dict, summary: str, workspace_id: str) -> dict:
     """Confirm never sends, posts, or charges. A local uncharged LOAR order can be marked refunded."""
     base = {
         "approval_id": payload.get("approval_id"),
@@ -643,6 +677,42 @@ def _apply_demo(action: str, payload: dict, summary: str) -> dict:
             )
             base["order_status"] = refunded["status"]
             return base
+    if action == "add_manual_entry":
+        from workshop.ledger import record
+
+        event = dict(payload)
+        event["workspace_id"] = workspace_id
+        try:
+            inserted = record(event)
+        except ValueError:
+            base["status"] = "pending"
+            base["inserted"] = False
+            base["result"] = "Manual entry was rejected. Nothing was written."
+            return base
+        base["inserted"] = bool(inserted)
+        base["external_id"] = event.get("external_id")
+        base["result"] = "Manual ledger entry recorded on the signed-in desk. Nothing was posted or charged."
+        return base
+    if action == "import_csv":
+        from workshop.connectors import import_csv
+        from workshop.ledger import record_many
+
+        text = payload.get("csv")
+        if not isinstance(text, str) or not text.strip():
+            base["status"] = "pending"
+            base["inserted"] = 0
+            base["result"] = "csv is required. Nothing was written."
+            return base
+        events = import_csv(text)
+        for event in events:
+            event["source"] = "csv"
+            event["workspace_id"] = workspace_id
+            event["title"] = scrub_text(event.get("title") or "")
+        result = record_many(events)
+        base["inserted"] = result.get("inserted", 0)
+        base["posted"] = False
+        base["result"] = "CSV ledger rows recorded on the signed-in desk. Nothing was posted or charged."
+        return base
     base["result"] = summary
     return base
 
@@ -669,11 +739,17 @@ def tool_add_manual_entry(arguments: dict) -> dict:
     }
     if not event["store_id"]:
         raise ToolError("store_id is required")
-    try:
-        inserted = record(event)
-    except ValueError as exc:
-        raise ToolError("Manual entry was rejected") from exc
-    return {"inserted": inserted, "external_id": external_id, "source": "manual", "workspace_id": workspace_id}
+    if not event["type"]:
+        raise ToolError("type is required")
+    pending = _pending(
+        "add_manual_entry",
+        workspace_id,
+        f"record a manual ledger entry on {event['store_id']}",
+        event,
+    )
+    pending["inserted"] = False
+    pending["external_id"] = external_id
+    return pending
 
 
 def tool_import_csv(arguments: dict) -> dict:
@@ -683,15 +759,10 @@ def tool_import_csv(arguments: dict) -> dict:
         raise ToolError("csv is required")
     if len(text) > 100_000:
         raise ToolError("csv is too large")
-    events = import_csv(text)
-    for event in events:
-        event["source"] = "csv"
-        event["workspace_id"] = workspace_id
-        event["title"] = scrub_text(event.get("title") or "")
-    result = record_many(events)
-    result["workspace_id"] = workspace_id
-    result["posted"] = False
-    return result
+    pending = _pending("import_csv", workspace_id, "import ledger rows from CSV", {"csv": text})
+    pending["inserted"] = 0
+    pending["posted"] = False
+    return pending
 
 
 def tool_get_brand_dashboard(arguments: dict) -> dict:
@@ -1028,7 +1099,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "approve_action",
-        "description": "Approve a pending action. confirm must be the boolean true. Without it, nothing changes. With it, demo mode reports what would happen and does not send, post, or charge. An uncharged home-shop order can be marked refunded locally, still with charged false.",
+        "description": "Does not approve. The machine token cannot confirm a refund, a post, a send, a charge, or a ledger write. The signed-in desk confirms it.",
         "inputSchema": _schema(
             {
                 "id": {"type": "string", "description": "Approval id returned by a gated tool."},
@@ -1040,7 +1111,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "add_manual_entry",
-        "description": "Add one manual ledger row. Source is manual. Nothing is posted or charged.",
+        "description": "Queue one manual ledger row for the signed-in desk. The token does not write the ledger. Nothing is posted or charged.",
         "inputSchema": _schema(
             {
                 "store_id": {"type": "string"},
@@ -1062,7 +1133,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "import_csv",
-        "description": "Import ledger rows from CSV text. Source is csv. Header row: store_id, type, amount, currency, fee, timestamp, external_id, title, status. Nothing is posted.",
+        "description": "Queue ledger rows from CSV text for the signed-in desk. The token does not write the ledger. Header row: store_id, type, amount, currency, fee, timestamp, external_id, title, status. Nothing is posted.",
         "inputSchema": _schema(
             {"csv": {"type": "string", "description": "CSV text, including the header row."}},
             ["csv"],
@@ -1232,7 +1303,7 @@ def desk_snapshot() -> dict:
         "endpoint_path": ENDPOINT_PATH,
         "auth_header": "Authorization: Bearer <STORE_CHIEF_MCP_TOKEN>",
         "stdio": "python3 -m workshop mcp",
-        "token_configured": bool(_token()),
+        "token_configured": token_ready(),
         "workspace": "loar",
         "leak_line": meter["line"],
         "tools": [{"name": tool["name"], "description": tool["description"]} for tool in TOOLS],
@@ -1274,10 +1345,11 @@ def render_desk_page() -> str:
         <article class="panel">
           <p>Streamable HTTP. The path is <code id="path">{ENDPOINT_PATH}</code>.</p>
           <p>URL <code id="url"></code></p>
-          <p>Header <code>Authorization: Bearer &lt;STORE_CHIEF_MCP_TOKEN&gt;</code></p>
+          <p>Header <code>Authorization: Bearer &lt;STORE_CHIEF_MCP_TOKEN&gt;</code> on <code>POST /mcp</code> only. The token does not open this page.</p>
           <p id="token-state"></p>
-          <p>Local stdio: <code>python3 -m workshop mcp</code>. Stdio has no bearer header. The HTTP endpoint always does.</p>
-          <p>Approving an action does not send, post, or charge. Demo refunds of uncharged home-shop orders stay on this desk.</p>
+          <p>Generate it with <code>python3 -c 'import secrets;print(secrets.token_urlsafe(48))'</code> and keep it only in 1Password. It must be at least 32 characters.</p>
+          <p>Local stdio: <code>python3 -m workshop mcp</code>. It refuses to start until that token is set.</p>
+          <p>Read tools answer over the token. Ledger writes, refunds, and anything that would post, send, or charge stay pending until you confirm them here.</p>
         </article>
       </section>
       <section>
@@ -1319,8 +1391,8 @@ def render_desk_page() -> str:
       const count = line.split(":").pop().trim();
       document.getElementById("leak-count").textContent = count;
       document.getElementById("token-state").textContent = data.token_configured
-        ? "Bearer token is configured. The value is not shown."
-        : "Bearer token is not configured. /mcp returns 401 until STORE_CHIEF_MCP_TOKEN is set. The value is not shown here.";
+        ? "Bearer token is configured for POST /mcp only. The value is not shown."
+        : "STORE_CHIEF_MCP_TOKEN is missing or shorter than 32 characters. /mcp stays closed. The value is not shown here.";
       const tools = document.getElementById("tools");
       tools.replaceChildren(head(["Tool", "What it does"]));
       (data.tools || []).forEach((tool) => {{
@@ -1342,7 +1414,7 @@ def render_desk_page() -> str:
         calls.append(tr);
       }});
       const approvals = document.getElementById("approvals");
-      approvals.replaceChildren(head(["When", "Action", "Status", "Id", "What would happen"]));
+      approvals.replaceChildren(head(["When", "Action", "Status", "Id", "What would happen", "Confirm"]));
       const approvalRows = data.approvals || [];
       if (!approvalRows.length) {{
         const tr = document.createElement("tr");
@@ -1351,7 +1423,24 @@ def render_desk_page() -> str:
       }}
       approvalRows.forEach((row) => {{
         const tr = document.createElement("tr");
-        tr.append(cell(row.created), cell(row.action), cell(row.status), cell(row.id), cell(row.summary, true));
+        const confirm = document.createElement("td");
+        if (row.status === "pending" && row.id) {{
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "Confirm";
+          button.addEventListener("click", async () => {{
+            button.disabled = true;
+            const response = await fetch("/api/mcp/approvals/" + encodeURIComponent(row.id) + "/confirm", {{
+              method: "POST",
+              headers: {{"Content-Type": "application/json"}},
+              body: JSON.stringify({{confirm: true}}),
+            }});
+            if (response.ok) refresh();
+            else button.disabled = false;
+          }});
+          confirm.append(button);
+        }}
+        tr.append(cell(row.created), cell(row.action), cell(row.status), cell(row.id), cell(row.summary, true), confirm);
         approvals.append(tr);
       }});
     }}
@@ -1408,8 +1497,9 @@ def dispatch(message: Any) -> Any:
                 "instructions": (
                     "Store Chief for the LOAR workspace. Read tools answer from the ledger. "
                     "draft_listing, draft_reply, and create_product_draft stay drafts. "
-                    "publish_product, issue_refund, send_reply, and post_listing return a pending approval. "
-                    "approve_action requires confirm true and still does not send, post, or charge in demo mode."
+                    "publish_product, issue_refund, send_reply, post_listing, post_content, "
+                    "add_manual_entry, and import_csv return a pending approval. "
+                    "The machine token cannot approve them. The signed-in desk confirms."
                 ),
             },
         )
@@ -1445,11 +1535,19 @@ def _bearer(header: str) -> str:
 
 
 def authorized(headers) -> bool:
+    """True only for a configured token of at least 32 characters.
+
+    Both sides are hashed first so compare_digest always sees equal lengths.
+    A missing or short token never matches, including a copy of itself.
+    """
     expected = _token()
     presented = _bearer(headers.get("Authorization") if headers else "")
-    if not expected or not presented:
+    if len(expected) < _MIN_TOKEN:
         return False
-    return hmac.compare_digest(presented, expected)
+    return hmac.compare_digest(
+        hashlib.sha256(presented.encode()).digest(),
+        hashlib.sha256(expected.encode()).digest(),
+    )
 
 
 def _session_ok(headers) -> bool:
@@ -1485,16 +1583,8 @@ def handle_http(method: str, raw: bytes, headers) -> tuple[int, list[tuple[str, 
     if version and version not in PROTOCOL_VERSIONS:
         body = json.dumps(_rpc_error(None, -32600, "Unsupported protocol version")).encode()
         return 400, extra, body
-    if method == "GET":
-        extra.append(("Allow", "POST, DELETE, OPTIONS"))
-        return 405, extra, b""
-    if method == "DELETE":
-        sent = (headers.get("Mcp-Session-Id") if headers else "") or ""
-        if sent:
-            with _lock:
-                _sessions.pop(sent, None)
-        return 200, extra, b""
     if method != "POST":
+        extra.append(("Allow", "POST"))
         return 405, extra, b""
     if not _session_ok(headers):
         body = json.dumps(_rpc_error(None, -32001, "Session not found")).encode()
@@ -1530,6 +1620,13 @@ def handle_http(method: str, raw: bytes, headers) -> tuple[int, list[tuple[str, 
 
 def serve_stdio() -> None:
     """Newline-delimited JSON-RPC, plus LSP-style Content-Length frames."""
+    if not token_ready():
+        sys.stderr.write(
+            "STORE_CHIEF_MCP_TOKEN is missing or shorter than 32 characters. "
+            "Generate one with python3 -c 'import secrets;print(secrets.token_urlsafe(48))' "
+            "and keep it only in 1Password.\n"
+        )
+        raise SystemExit(1)
     stdin = sys.stdin.buffer
     stdout = sys.stdout.buffer
     while True:

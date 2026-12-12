@@ -529,6 +529,10 @@ class DeskHandler(BaseHTTPRequestHandler):
             order_id = path[len("/api/orders/") : -len("/refund")]
             self._refund(order_id)
             return
+        if path.startswith("/api/mcp/approvals/") and path.endswith("/confirm"):
+            approval_id = path[len("/api/mcp/approvals/") : -len("/confirm")]
+            self._mcp_confirm(approval_id)
+            return
         if path != "/api/runs":
             self._json(404, {"error": "Not found"})
             return
@@ -831,6 +835,19 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": "Ko-fi webhook was rejected"})
             return
         self._json(200, {"ok": True, "type": event["type"]})
+
+    def _mcp_confirm(self, approval_id: str) -> None:
+        from workshop.mcp_server import ToolError, confirm_approval
+
+        payload = self._read_json(2000)
+        if payload is None:
+            return
+        try:
+            result = confirm_approval(approval_id, payload.get("confirm") is True)
+        except ToolError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, result)
 
     def _refund(self, order_id: str) -> None:
         if _limited():

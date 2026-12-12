@@ -14,6 +14,7 @@ from pathlib import Path
 from workshop.commerce import get_order, place_order, reset, snapshot
 from workshop.config import project_root
 from workshop.leakcheck import find_leaks, redact
+from workshop.ledger import query
 from workshop.mcp_server import ENDPOINT_PATH, TOOLS, ToolError, call_tool, research_limited, reset_for_tests
 from workshop.orchestrator import _covered
 from workshop.secrets import Vault, child_env
@@ -253,7 +254,9 @@ class McpTests(unittest.TestCase):
             "add_manual_entry",
             {"store_id": "etsy", "type": "fee", "amount": 1.5, "title": "Booth fee", "external_id": "mcp-manual-1"},
         )
-        self.assertTrue(manual["inserted"])
+        self.assertEqual(manual["status"], "pending")
+        self.assertFalse(manual["inserted"])
+        self.assertFalse(any(row["external_id"] == "mcp-manual-1" for row in query(workspace_id="loar")))
         imported = self._call(
             "import_csv",
             {
@@ -261,7 +264,20 @@ class McpTests(unittest.TestCase):
                 "etsy,sale,12.00,USD,1.20,2026-12-01T00:00:00Z,mcp-csv-1,csv,Mini,paid\n"
             },
         )
-        self.assertEqual(imported["inserted"], 1)
+        self.assertEqual(imported["status"], "pending")
+        self.assertEqual(imported["inserted"], 0)
+        self.assertFalse(imported["posted"])
+        self.assertFalse(any(row["external_id"] == "mcp-csv-1" for row in query(workspace_id="loar")))
+        saved = self._confirm(manual["approval_id"])
+        self.assertEqual(saved[0], 200)
+        self.assertTrue(saved[1]["inserted"])
+        loaded = self._confirm(imported["approval_id"])
+        self.assertEqual(loaded[0], 200)
+        self.assertEqual(loaded[1]["inserted"], 1)
+        self.assertFalse(loaded[1]["posted"])
+        ids = {row["external_id"] for row in query(workspace_id="loar")}
+        self.assertIn("mcp-manual-1", ids)
+        self.assertIn("mcp-csv-1", ids)
         meter = self._call("get_leak_meter", {})
         self.assertEqual(meter["secrets_leaked"], 0)
         self.assertEqual(meter["line"], "secrets leaked: 0")
@@ -279,12 +295,21 @@ class McpTests(unittest.TestCase):
         self.assertEqual(get_order(order["id"])["status"], "fulfilled")
         held = self._call("approve_action", {"id": pending["approval_id"], "confirm": False})
         self.assertEqual(held["status"], "pending")
-        self.assertIn("not confirmed", held["result"])
+        self.assertIn("cannot approve", held["result"])
         self.assertEqual(get_order(order["id"])["status"], "fulfilled")
         string_confirm = self._call("approve_action", {"id": pending["approval_id"], "confirm": "true"})
         self.assertEqual(string_confirm["status"], "pending")
         self.assertEqual(get_order(order["id"])["status"], "fulfilled")
-        approved = self._call("approve_action", {"id": pending["approval_id"], "confirm": True})
+        blocked = self._call("approve_action", {"id": pending["approval_id"], "confirm": True})
+        self.assertEqual(blocked["status"], "pending")
+        self.assertFalse(blocked["acted"])
+        self.assertFalse(blocked["posted"])
+        self.assertFalse(blocked["sent"])
+        self.assertFalse(blocked["charged"])
+        self.assertIn("cannot approve", blocked["result"])
+        self.assertEqual(get_order(order["id"])["status"], "fulfilled")
+        approved_status, approved = self._confirm(pending["approval_id"])
+        self.assertEqual(approved_status, 200)
         self.assertEqual(approved["status"], "approved")
         self.assertFalse(approved["posted"])
         self.assertFalse(approved["sent"])
@@ -297,7 +322,11 @@ class McpTests(unittest.TestCase):
         listing = self._call("post_listing", {"store": "cults3d", "title": "Cinematic mini"})
         self.assertEqual(listing["status"], "pending")
         self.assertFalse(listing["posted"])
-        posted = self._call("approve_action", {"id": listing["approval_id"], "confirm": True})
+        still = self._call("approve_action", {"id": listing["approval_id"], "confirm": True})
+        self.assertEqual(still["status"], "pending")
+        self.assertFalse(still["posted"])
+        posted_status, posted = self._confirm(listing["approval_id"])
+        self.assertEqual(posted_status, 200)
         self.assertEqual(posted["status"], "approved")
         self.assertFalse(posted["posted"])
         self.assertFalse(posted["sent"])
@@ -343,6 +372,74 @@ class McpTests(unittest.TestCase):
         self.assertEqual(mcp_env["STORE_CHIEF_MCP_TOKEN"], sentinel)
         self.assertNotIn(TOKEN, json.dumps(mcp_env))
 
+    def _confirm(self, approval_id, confirm=True, token=None):
+        data = json.dumps({"confirm": confirm}).encode()
+        headers = {"Content-Type": "application/json"}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/mcp/approvals/{approval_id}/confirm",
+            data=data,
+            headers=headers,
+        )
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as exc:
+            raw = exc.read()
+            try:
+                payload = json.loads(raw.decode() or "{}")
+            except json.JSONDecodeError:
+                payload = {}
+            return exc.code, payload
+
+    def test_short_token_is_refused(self):
+        listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        previous = os.environ.get("STORE_CHIEF_MCP_TOKEN")
+        short = "x" * 31
+        os.environ["STORE_CHIEF_MCP_TOKEN"] = short
+        try:
+            status, body, _headers = self._post(listing, token=short)
+            self.assertEqual(status, 401)
+            self.assertNotIn(short.encode(), body)
+            status, body, _headers = self._post(listing, token=TOKEN)
+            self.assertEqual(status, 401)
+            self.assertNotIn(TOKEN.encode(), body)
+            env = os.environ.copy()
+            env["STORE_CHIEF_MCP_TOKEN"] = short
+            proc = subprocess.run(
+                [sys.executable, "-m", "workshop", "mcp"],
+                input="{}\n",
+                capture_output=True,
+                text=True,
+                timeout=20,
+                cwd=ROOT,
+                check=False,
+                env=env,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("32", proc.stderr)
+            self.assertIn("1Password", proc.stderr)
+            self.assertNotIn(short, proc.stderr)
+            env.pop("STORE_CHIEF_MCP_TOKEN", None)
+            missing = subprocess.run(
+                [sys.executable, "-m", "workshop", "mcp"],
+                input="{}\n",
+                capture_output=True,
+                text=True,
+                timeout=20,
+                cwd=ROOT,
+                check=False,
+                env=env,
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("token_urlsafe(48)", missing.stderr)
+        finally:
+            if previous is None:
+                os.environ.pop("STORE_CHIEF_MCP_TOKEN", None)
+            else:
+                os.environ["STORE_CHIEF_MCP_TOKEN"] = previous
+
     def test_run_research_stays_a_draft(self):
         result = self._call("run_research", {"brief": "hats under $20"})
         self.assertFalse(result["posted"])
@@ -385,6 +482,11 @@ class McpTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn(b"tools", body)
             self.assertNotIn(TOKEN.encode(), body)
+            queued = self._call("issue_refund", {"order_id": order["id"]})
+            denied, payload = self._confirm(queued["approval_id"], token=TOKEN)
+            self.assertEqual(denied, 401)
+            self.assertNotIn(TOKEN, json.dumps(payload))
+            self.assertEqual(get_order(order["id"])["status"], "fulfilled")
         finally:
             if previous_app is None:
                 os.environ.pop("CURSOR_APP_ID", None)
