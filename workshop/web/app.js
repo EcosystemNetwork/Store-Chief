@@ -146,7 +146,21 @@
     const [status] = pill(store);
     const count = store.products_label === "not connected" ? "products are not connected" : store.products_label + " products";
     const line = el("div", "empty");
-    const text = el("p", null, store.name + " is " + status.toLowerCase() + ". " + count + ". Sales for this store are not connected.");
+    const text = el(
+      "p",
+      null,
+      store.name
+        + (store.handle ? " (" + store.handle + ")" : "")
+        + " is "
+        + status.toLowerCase()
+        + ". "
+        + count
+        + ". Followers "
+        + (store.followers_label || "not connected")
+        + ". Last activity "
+        + (store.last_activity || "not connected")
+        + ". Sales are not connected."
+    );
     line.append(text);
     if (store.profile_url) {
       const link = el("a", null, store.profile_url);
@@ -243,6 +257,17 @@
         if (social.source !== "none" && pair[1] !== "not connected") card.append(el("div", "muted", social.source));
         node.append(card);
       });
+    });
+    const list = document.querySelector("#social-accounts");
+    if (!list) return;
+    list.replaceChildren();
+    (social.accounts || []).forEach((account) => {
+      const row = el("div", "row");
+      const left = el("div");
+      left.append(el("div", null, account.name + (account.handle ? " " + account.handle : "")));
+      left.append(el("div", "muted", "Followers " + account.followers + " · Posts " + account.posts + " · Views " + account.views));
+      row.append(left, el("div", "muted", account.last_activity || "not connected"));
+      list.append(row);
     });
   }
 

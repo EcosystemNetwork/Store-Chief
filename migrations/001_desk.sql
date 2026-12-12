@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS snapshot_units (
   payload TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS seller_accounts (
+  id TEXT PRIMARY KEY,
+  account_kind TEXT NOT NULL,
+  sort_order INTEGER NOT NULL,
+  payload TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sales (
   external_id TEXT PRIMARY KEY,
   store_id TEXT,

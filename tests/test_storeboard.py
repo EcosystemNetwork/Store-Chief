@@ -135,8 +135,20 @@ class StoreBoardTests(unittest.TestCase):
         from workshop.deskdb import connect
 
         with connect() as conn:
-            row = conn.execute("SELECT COUNT(*) AS n FROM snapshot_units").fetchone()
-        self.assertEqual(row["n"], 24)
+            units = conn.execute("SELECT COUNT(*) AS n FROM snapshot_units").fetchone()
+            sellers = conn.execute(
+                "SELECT COUNT(*) AS n FROM seller_accounts WHERE account_kind = 'seller'"
+            ).fetchone()
+            parked = conn.execute(
+                "SELECT COUNT(*) AS n FROM seller_accounts WHERE account_kind = 'parked'"
+            ).fetchone()
+            sample = conn.execute(
+                "SELECT payload FROM snapshot_units WHERE unit_id = 'x_loar_fun'"
+            ).fetchone()
+        self.assertEqual(units["n"], 24)
+        self.assertEqual(sellers["n"], 15)
+        self.assertEqual(parked["n"], 3)
+        self.assertEqual(json.loads(sample["payload"])["followers_or_subscribers"], 178)
 
     def test_snapshot_has_every_unit_and_seller_account(self):
         import json

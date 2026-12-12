@@ -273,10 +273,9 @@ _UNIT_STORE = {"creative_market": "creative-market", "unity_asset_store": "unity
 
 
 def _units() -> dict[str, dict]:
-    from pathlib import Path
+    from workshop.deskdb import load_units
 
-    payload = json.loads((Path(__file__).resolve().parent / "data" / "loar_units.json").read_text(encoding="utf-8"))
-    return {str(row.get("unit_id") or ""): row for row in payload.get("units") or []}
+    return {str(row.get("unit_id") or ""): row for row in load_units()}
 
 
 def _unit_for(store_id: str) -> dict | None:
@@ -338,18 +337,20 @@ def _facts(store_id: str, blockers: list[str]) -> dict:
         "posts_label": _num_label(unit.get("posts_or_videos")),
         "next_step": next_step,
         "personal": "owner" in str(unit.get("type") or "").lower(),
+        "last_activity": unit.get("last_activity") or "not connected",
+        "notes": unit.get("notes") or "",
     }
 
 
 def board() -> dict:
-    from workshop.stores import load_stores
+    from workshop.deskdb import load_sellers
 
     platforms = _platforms()
     with connect() as conn:
         added = _added(conn)
         hidden = _hidden(conn)
     rows = []
-    for store in load_stores():
+    for store in load_sellers():
         if store["id"] in hidden:
             continue
         platform = platforms.get(store["id"])
@@ -516,7 +517,6 @@ def overview() -> dict:
     from datetime import datetime, timezone
 
     from workshop.ledger import query
-    from workshop.realdata import real_dashboard
 
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     rows = query(workspace_id="loar", since=f"{month}-01", limit=500)
@@ -542,27 +542,57 @@ def overview() -> dict:
         }
         for row in sales_rows[:8]
     ]
-    dash = real_dashboard(include_personal=False)
-    audience = dash["totals"]["audience"]
-    views = dash["totals"]["views"]
+    units = list(_units().values())
+
+    def _personal(unit: dict) -> bool:
+        return "owner" in str(unit.get("type") or "").lower()
+
+    def _as_int(value):
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+        return None
+
+    follower_values = [
+        _as_int(unit.get("followers_or_subscribers"))
+        for unit in units
+        if not _personal(unit) and _as_int(unit.get("followers_or_subscribers")) is not None
+    ]
+    view_values = [
+        _as_int(unit.get("views")) for unit in units if not _personal(unit) and _as_int(unit.get("views")) is not None
+    ]
     youtube = [
         unit
-        for unit in dash["units"]
-        if unit["platform"] == "YouTube" and not unit["personal"] and unit["audience"]["available"]
+        for unit in units
+        if unit.get("platform") == "YouTube" and not _personal(unit) and _as_int(unit.get("followers_or_subscribers")) is not None
     ]
+    accounts = []
+    for unit in units:
+        accounts.append(
+            {
+                "name": unit.get("platform") or "",
+                "handle": unit.get("handle") or "",
+                "followers": _num_label(unit.get("followers_or_subscribers")),
+                "posts": _num_label(unit.get("posts_or_videos")),
+                "listings": _num_label(unit.get("listings_or_products")),
+                "views": _num_label(unit.get("views")),
+                "last_activity": unit.get("last_activity") or "not connected",
+                "personal": _personal(unit),
+            }
+        )
     return {
         "linked_count": links["linked_count"],
         "products": products,
         "sales_month": sales,
         "recent_sales": recent,
         "social": {
-            "source": "Saved public snapshot, 12 Dec 2026" if audience["available"] or views["available"] else "none",
-            "followers": audience["value"] if audience["available"] else None,
-            "followers_label": str(audience["value"]) if audience["available"] else "not connected",
-            "views": views["value"] if views["available"] else None,
-            "views_label": str(views["value"]) if views["available"] else "not connected",
-            "youtube_label": str(youtube[0]["audience"]["value"]) if youtube else "not connected",
+            "source": "Saved public snapshot, 12 Dec 2026" if follower_values or view_values else "none",
+            "followers": sum(follower_values) if follower_values else None,
+            "followers_label": str(sum(follower_values)) if follower_values else "not connected",
+            "views": sum(view_values) if view_values else None,
+            "views_label": str(sum(view_values)) if view_values else "not connected",
+            "youtube_label": str(_as_int(youtube[0].get("followers_or_subscribers"))) if youtube else "not connected",
             "weekly": [],
+            "accounts": accounts,
         },
         "connections": links["connections"],
     }

@@ -92,7 +92,7 @@ a { color: var(--violet); }
 }
 .primary { background: var(--button); border-color: transparent; color: #23005c; font-weight: 600; }
 .ghost:hover { background: rgba(53, 51, 63, 0.4); }
-.page { display: none; max-width: 960px; margin: 0 auto; padding: 32px; }
+.page { display: none; max-width: 960px; margin: 0 auto; padding: 32px; scroll-margin-top: 88px; }
 .page.is-on { display: block; }
 .sentence { font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 .sentence .num { color: var(--violet); }
@@ -173,6 +173,7 @@ input[readonly] { color: var(--violet); font-family: ui-monospace, monospace; }
 
 .status { max-width: 960px; margin: 0 auto; padding: 12px 32px 0; color: var(--muted); }
 .status.is-error { color: var(--error); }
+.tour[hidden] { display: none !important; }
 .tour {
   position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 50;
   display: flex; justify-content: space-between; gap: 16px; align-items: center;
