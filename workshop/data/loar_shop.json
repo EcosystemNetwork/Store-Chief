@@ -1,0 +1,48 @@
+{
+  "currency": "usd",
+  "tax_rate": 0,
+  "digital_shipping": 0,
+  "discounts": [
+    {"code": "LOAR10", "percent": 10}
+  ],
+  "collections": [
+    {"id": "minis", "title": "Minis and figures"},
+    {"id": "assets", "title": "Game assets"}
+  ],
+  "products": [
+    {
+      "id": "mini",
+      "title": "LOAR story-world character mini",
+      "draft": true,
+      "collection": "minis",
+      "image": "/brand/avatar.png",
+      "description": "Draft character mini from a LOAR story world, for 3D printing. Planned files are STL and 3MF. The print file is not a finished model yet.",
+      "variants": [
+        {"id": "mini-stl", "title": "STL", "price": 8, "sku": "LOAR-MINI-STL", "inventory": 20, "digital": true, "file": "draft-mini-stl.txt"},
+        {"id": "mini-3mf", "title": "3MF", "price": 8, "sku": "LOAR-MINI-3MF", "inventory": 20, "digital": true, "file": "draft-mini-3mf.txt"}
+      ]
+    },
+    {
+      "id": "asset",
+      "title": "LOAR story-world game asset",
+      "draft": true,
+      "collection": "assets",
+      "image": "/brand/avatar.png",
+      "description": "Draft game asset from a LOAR story world, for Unity, Unreal, or Blender. Planned file is FBX. The asset file is not finished yet.",
+      "variants": [
+        {"id": "asset-fbx", "title": "FBX", "price": 12, "sku": "LOAR-ASSET-FBX", "inventory": 20, "digital": true, "file": "draft-asset-fbx.txt"}
+      ]
+    },
+    {
+      "id": "prop",
+      "title": "LOAR story-world prop",
+      "draft": true,
+      "collection": "minis",
+      "image": "/brand/banner.png",
+      "description": "Draft prop from a LOAR story world, for printing or a game scene. Planned file is STL. Nothing is listed on an external marketplace.",
+      "variants": [
+        {"id": "prop-stl", "title": "STL", "price": 6, "sku": "LOAR-PROP-STL", "inventory": 20, "digital": true, "file": "draft-prop-stl.txt"}
+      ]
+    }
+  ]
+}

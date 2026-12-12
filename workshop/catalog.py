@@ -139,9 +139,17 @@ def fetch_shopify(domain: str, token: str, timeout: float = 8) -> list[dict]:
     return products
 
 
+def load_loar_products() -> list[dict]:
+    from workshop.stores import load_catalog as load_loar
+
+    return load_loar()
+
+
 def load_catalog(source: str, api_key: str | None = None, shopify_domain: str | None = None, shopify_token: str | None = None) -> tuple[list[dict], str]:
     """Return (products, source_label). `auto` tries Fake Store, then the fixture."""
     chosen = source or "auto"
+    if chosen == "loar":
+        return load_loar_products(), "loar"
     if chosen == "shopify":
         products = fetch_shopify(shopify_domain or "", shopify_token or "")
         return products, "shopify"

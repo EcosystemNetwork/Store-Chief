@@ -2,12 +2,20 @@
 
 A chief of staff for standing a catalog shop up from one line, built for the 1Password × Grok workshop track and meant to be reused on a real launch afterward.
 
-You give it a brief such as `holiday gifts for gamers under $50`. The chief delegates to demand, sourcing, and pricing, settles any fight between a competitive price and a 30% margin floor, and a builder writes a static storefront with product pages, prices, copy, and a cart. Ops adds a launch checklist and a sample order. A leak check then scans every agent output and the store files.
+The desk opens on LOAR, an AI cinematic universe studio (loar.fun) that sells 3D printable models, game assets, and minis on several marketplaces. The Stores view lists every shop, what still blocks a sale, and a draft first listing. Nothing is posted. A workshop-catalog brief such as `holiday gifts for gamers under $50` still runs the original Fake Store path: the chief settles price against a 30% margin floor, and the builder writes a static storefront.
 
 ```bash
 python3 -m workshop smoke
 # secrets leaked: 0
 ```
+
+## LOAR stores
+
+The home store is Store Chief itself, at `/shop`. It has draft LOAR products (variants, inventory, a test checkout, orders, and expiring downloads). Demo checkout does not call Stripe and does not charge a card. `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` belong only to the payments agent.
+
+`python3 -m workshop stores` prints each external channel, its status, and its blockers. Shopify is listed as not connected. Profiles that already exist use Google sign-in, so the desk stores no passwords and no login email. Gumroad is an existing account whose login is named `LOAR_GUMROAD_LOGIN` and is not given to any agent. TurboSquid SquidGuild, Daz 3D, and MakerWorld Exclusive stay parked because their programs require exclusivity.
+
+A draft pack for a live or in-progress shop has a title, description, the ten LOAR tags, a suggested price, and the brand image sizes (avatar 1000×1000, banner 1600×400, logo 860×118). Etsy still needs a 2000×2000 product render. Printables’ draft is $8, above the $5 minimum. The preview store uses Fraunces, DM Sans, and the LOAR colors. Payout and tax details are still missing, and no product file exists yet, so every pack is marked draft.
 
 ## Two-minute demo
 
@@ -89,9 +97,9 @@ The catalog sits behind `workshop.catalog.load_catalog`.
 
 To take it to a real launch:
 
-1. Put `SHOPIFY_ADMIN_TOKEN` in the sourcing environment only, and set `CATALOG_SOURCE=shopify`.
+1. LOAR's own shop is the home store at `/shop`. Shopify is an optional channel and is not connected. `SHOPIFY_ADMIN_TOKEN` stays with sourcing for a later sync, and it is not required to sell.
 2. Replace `pricing.quote` with a live competitor feed. Leave `pricing.decide` where it is, so a model or a feed cannot price under the margin floor.
-3. Keep the static store as the draft, then point checkout at Shopify. The cart already says it stays in the browser until that connection exists.
+3. Demo checkout on `/shop` records an order and does not call Stripe. A live Stripe Checkout session is started only by the payments agent, which is the only process with `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
 4. Add a specialist by adding a row to `POLICY` in `workshop/config.py`. Do not hand it `XAI_API_KEY`. Call the model through the gateway.
 5. Keep launching the process with `op run --environment`, so values never land in the repo.
 

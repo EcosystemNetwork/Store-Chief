@@ -25,6 +25,7 @@ POLICY: dict[str, tuple[str, ...]] = {
     "pricing": ("COMPETITOR_API_KEY",),
     "builder": (),
     "ops": ("ORDER_WEBHOOK_SECRET",),
+    "payments": ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"),
     "model-gateway": ("XAI_API_KEY",),
 }
 

@@ -14,8 +14,10 @@ from workshop.brief import clean_brief
 from workshop.config import MARGIN_FLOOR, POLICY, project_root, runs_root
 from workshop.leakcheck import find_leaks, leak_line, redact
 from workshop.llm import DEFAULT_BASE_URL, DEFAULT_MODEL
+from workshop.listings import draft_listing, research_summary
 from workshop.pricing import assortment_note
 from workshop.secrets import SecretError, Vault, child_env, load_vault
+from workshop.stores import StoreError, get_store, load_brand, load_catalog as load_loar_catalog
 
 
 class DeskError(RuntimeError):
@@ -113,11 +115,20 @@ def execute(
     llm_base_url: str | None = None,
     llm_model: str | None = None,
     run_id: str | None = None,
+    store_id: str | None = None,
 ) -> dict:
     text = clean_brief(brief)
     chosen_mode = "live" if mode == "live" else "demo"
+    store = None
+    if store_id:
+        try:
+            store = get_store(store_id)
+        except StoreError as exc:
+            raise ValueError(f"Unknown store {store_id}") from exc
     source = catalog_source or os.environ.get("CATALOG_SOURCE", "auto")
-    if source not in {"auto", "fixture", "fakestore", "shopify"}:
+    if store or "loar" in text.lower():
+        source = "loar"
+    if source not in {"auto", "fixture", "fakestore", "shopify", "loar"}:
         source = "auto"
     vault = load_vault(chosen_mode)
     if not run_id or not re.fullmatch(r"[a-f0-9]{32}", run_id):
@@ -162,6 +173,7 @@ def execute(
     conflicts: list[dict] = []
     accepted: list[dict] = []
     note = ""
+    listing = None
     headline = text[:1].upper() + text[1:]
     subhead = ""
     checklist: list[dict] = []
@@ -199,6 +211,13 @@ def execute(
             model_note = model_demand["summary"]
             demand["audience"] = model_demand.get("audience") or demand.get("audience")
             demand["model_note"] = model_note
+        if source == "loar":
+            brand = load_brand()
+            demand["audience"] = brand["audience"]
+            if store:
+                demand["summary"] = research_summary(store, brand)
+            else:
+                demand["summary"] = f"{brand['niche']} Customers are {brand['audience']} {brand['sell_block']}"
 
         sourcing_extra = {}
         domain = os.environ.get("SHOPIFY_STORE_DOMAIN", "").strip()
@@ -223,6 +242,15 @@ def execute(
             "credential_present": sourced.get("credential_present"),
         }
         candidates = sourced.get("candidates") or []
+        if store:
+            wanted = str(store.get("sku_id") or "")
+            if wanted:
+                narrowed = [item for item in candidates if str(item["id"]) == wanted]
+                if not narrowed:
+                    narrowed = [item for item in load_loar_catalog() if str(item["id"]) == wanted]
+                candidates = narrowed
+            else:
+                candidates = []
         priced = spawn(
             "pricing",
             {"agent": "pricing", "context": {"candidates": candidates, "price_cap": demand.get("price_cap")}},
@@ -245,11 +273,19 @@ def execute(
         )
         held = sum(1 for item in conflicts if item["action"] == "hold_floor")
         excluded = sum(1 for item in conflicts if item["action"] == "exclude")
-        emit(
-            "chief",
-            f"Resolved pricing against a {int(MARGIN_FLOOR * 100)}% margin floor. "
-            f"{len(accepted)} products on the rack, {held} held at the floor, {excluded} turned away. {note}",
-        )
+        if source == "loar":
+            listing = draft_listing(store) if store else None
+            if listing:
+                note = listing["warning"]
+            elif source == "loar":
+                note = load_brand()["sell_block"]
+            emit("chief", f"Draft desk for LOAR. {len(accepted)} draft files on the preview. Nothing was posted. {note}")
+        else:
+            emit(
+                "chief",
+                f"Resolved pricing against a {int(MARGIN_FLOOR * 100)}% margin floor. "
+                f"{len(accepted)} products on the rack, {held} held at the floor, {excluded} turned away. {note}",
+            )
 
         copy = spawn(
             "model-gateway",
@@ -277,14 +313,26 @@ def execute(
         headline = str(copy.get("headline") or headline)
         # The assortment note is the subhead so the store cannot contradict the research.
         subhead = note
+        if store and listing and listing.get("title"):
+            headline = listing["title"]
+            subhead = listing["warning"]
+        elif store and listing:
+            headline = f"Do not publish on {store['platform']}"
+            subhead = listing["warning"]
+        elif source == "loar":
+            brand = load_brand()
+            headline = brand["tagline"]
+            subhead = f"{brand['niche']} {brand['sell_block']}"
         blurbs = copy.get("blurbs") or {}
         for product in accepted:
-            product["blurb"] = str(blurbs.get(product["id"]) or product["title"])
+            product["blurb"] = str(blurbs.get(product["id"]) or product.get("description") or product["title"])
+        brand_id = "loar" if source == "loar" else ""
         shop_payload = {
             "run_id": run_id,
             "headline": headline,
             "subhead": subhead,
             "products": accepted,
+            "brand_id": brand_id,
         }
         spawn("builder", {"agent": "builder", "payload": shop_payload}, extra={"WORKSHOP_OUTPUT_DIR": str(store_dir)})
         ops = spawn(
@@ -298,6 +346,9 @@ def execute(
                     "products": [
                         {"title": product["title"], "final_price": product["final_price"]} for product in accepted[:1]
                     ],
+                    "brand_id": brand_id,
+                    "store_id": store["id"] if store else "",
+                    "blockers": list(store.get("blockers") or []) if store else [],
                 },
             },
             extra={"WORKSHOP_OUTPUT_DIR": str(store_dir)},
@@ -371,6 +422,15 @@ def execute(
         "checklist": checklist,
         "signoff": signoff,
         "sample_order_id": order_id,
+        "loar_store": None
+        if not store
+        else {
+            "id": store["id"],
+            "platform": store["platform"],
+            "status": store["status"],
+            "blockers": list(store.get("blockers") or []),
+        },
+        "listing": listing,
         "leak": {"secrets_leaked": count, "line": line, "findings": leaks},
         "leak_line": line,
         "store_path": f"/runs/{run_id}/store/index.html",

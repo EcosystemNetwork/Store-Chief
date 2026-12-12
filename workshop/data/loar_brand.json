@@ -1,0 +1,36 @@
+{
+  "id": "loar",
+  "name": "LOAR",
+  "tagline": "Create cinematic universes with AI. Own them on-chain.",
+  "website": "https://loar.fun",
+  "colors": {
+    "background": "#1A1610",
+    "glow": "#302C4F",
+    "purple": "#6C6FBE",
+    "text": "#E3ECFF"
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "DM Sans"
+  },
+  "bios": {
+    "short": "LOAR is an AI cinematic universe studio. Describe a world, build its characters, places and lore, and turn wiki characters into 3D models.",
+    "medium": "LOAR is an AI cinematic universe studio. Describe a world and LOAR drafts its characters, factions, places and lore into a living canon wiki. Turn wiki characters into 3D: model, rig and animate. Create on-chain universes to own, edit and collaborate on consistent AI-generated content.",
+    "long": "LOAR is an AI cinematic universe studio: imagine, generate and own story universes with AI. Describe a world and LOAR drafts its characters, factions, places and lore into a living canon wiki. Turn scenes into video episodes, and see a universe's characters, props and places in 3D, build sets, and walk through them. Wiki characters can become 3D models that are rigged and animated, and models can be exported for game engines (FBX for Unity, Unreal and Blender) and for 3D printing (STL, 3MF). Create on-chain universes, and own, edit and collaborate to create consistent AI-generated content with node-based prompting. Create cinematic universes with AI. Own them on-chain. Explore LOAR at loar.fun."
+  },
+  "etsy_announcement": "Welcome to LOAR, the AI cinematic universe studio. Here you'll find 3D printable models, game assets, and minis and figures from LOAR story worlds. Create cinematic universes with AI. Own them on-chain.",
+  "tags": ["LOAR", "3D printable", "3D model", "STL file", "game assets", "miniatures", "figures", "characters", "props", "story world"],
+  "links": {
+    "website": "https://loar.fun",
+    "x": "https://x.com/LOAR_FUN",
+    "patreon": "https://www.patreon.com/c/loar_fun"
+  },
+  "assets": {
+    "avatar": {"file": "avatar.png", "width": 1000, "height": 1000},
+    "banner": {"file": "banner.png", "width": 1600, "height": 400},
+    "logo": {"file": "logo.png", "width": 860, "height": 118}
+  },
+  "audience": "3D printing hobbyists and game developers using Unity, Unreal, or Blender.",
+  "niche": "3D printable models, game assets, and minis and figures from LOAR story worlds.",
+  "sell_block": "No products are listed anywhere yet. Payout and tax details are still missing, so nothing can sell."
+}

@@ -1,0 +1,4 @@
+DRAFT — not a printable model.
+
+LOAR story-world prop, STL variant.
+This file stands in for the STL until a real model is exported.

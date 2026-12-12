@@ -116,6 +116,14 @@ def _output_dir() -> Path:
     return path
 
 
+def _brand(payload: dict) -> dict | None:
+    if payload.get("brand_id") != "loar":
+        return None
+    from workshop.stores import load_brand
+
+    return load_brand()
+
+
 def handle_builder(request: dict) -> tuple[dict, str]:
     payload = request.get("payload") or {}
     pages = write_shop(
@@ -124,6 +132,7 @@ def handle_builder(request: dict) -> tuple[dict, str]:
         headline=str(payload.get("headline") or "The workshop edit"),
         subhead=str(payload.get("subhead") or ""),
         products=list(payload.get("products") or []),
+        brand=_brand(payload),
     )
     return {"pages": pages, "index": "index.html"}, f"Wrote the static store ({pages} pages)."
 
@@ -190,16 +199,47 @@ def _checklist(payload: dict, store_ready: bool) -> list[dict]:
     ]
 
 
+def _store_checklist(payload: dict, base: list[dict]) -> list[dict]:
+    items = list(base)
+    if payload.get("store_id") or payload.get("brand_id") == "loar":
+        items.append(
+        {
+            "id": "posted",
+            "label": "Posted to the platform",
+            "ready": False,
+            "detail": "Draft only. The desk does not sign in or upload.",
+        }
+    )
+    if not payload.get("store_id"):
+        return items
+    for index, blocker in enumerate(payload.get("blockers") or []):
+        items.append(
+            {
+                "id": f"blocker-{index}",
+                "label": str(blocker),
+                "ready": False,
+                "detail": "From the store record.",
+            }
+        )
+    return items
+
+
 def handle_ops(request: dict) -> tuple[dict, str]:
     payload = request.get("payload") or {}
     dest = _output_dir()
     store_ready = (dest / "index.html").is_file() and (dest / "cart.html").is_file()
-    checklist = _checklist(payload, store_ready)
+    checklist = _store_checklist(payload, _checklist(payload, store_ready))
     order = _sample_order(list(payload.get("products") or []))
-    write_ops(dest, run_id=str(payload.get("run_id") or ""), order=order, checklist=checklist)
+    write_ops(dest, run_id=str(payload.get("run_id") or ""), order=order, checklist=checklist, brand=_brand(payload))
     ready = sum(1 for item in checklist if item["ready"])
     result = {"checklist": checklist, "order": order, "credential_present": bool(os.environ.get("ORDER_WEBHOOK_SECRET"))}
     return result, f"Launch checklist {ready}/{len(checklist)} ready. Sample order {order['id']} is {order['status'].lower()}."
+
+
+def handle_payments(request: dict) -> tuple[dict, str]:
+    from workshop.payments import handle_payments as _payments
+
+    return _payments(request)
 
 
 HANDLERS = {
@@ -209,5 +249,6 @@ HANDLERS = {
     "pricing": handle_pricing,
     "builder": handle_builder,
     "ops": handle_ops,
+    "payments": handle_payments,
     "model-gateway": handle_gateway,
 }

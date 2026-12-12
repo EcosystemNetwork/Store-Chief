@@ -113,7 +113,7 @@
       if (!note) return;
       note.hidden = false;
       note.textContent = read().length
-        ? "Cart saved in this browser. Connect Shopify checkout when this rack moves to a live store."
+        ? "Cart saved in this browser. LOAR checkout lives on the Store Chief shop, and demo mode does not charge a card."
         : "The cart is empty.";
     });
   }

@@ -1,0 +1,4 @@
+DRAFT — not a game-ready asset.
+
+LOAR story-world game asset, FBX variant.
+This file stands in for the FBX until a real export exists for Unity, Unreal, or Blender.

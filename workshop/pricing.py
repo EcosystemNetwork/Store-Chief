@@ -32,6 +32,35 @@ def quote(list_price: float, product_id: int) -> dict:
 
 def decide(product: dict, cap: float | None) -> dict:
     """Return the chief's decision for one SKU. `final_price` is null when excluded."""
+    if product.get("digital"):
+        price = round(float(product["price"]), 2)
+        minimum = round(float(product.get("price_floor") or 0), 2)
+        final = max(price, minimum)
+        decision = {
+            "id": str(product["id"]),
+            "title": product["title"],
+            "list_price": price,
+            "cost": 0.0,
+            "floor_price": minimum,
+            "competitor_price": price,
+            "recommended_price": price,
+            "final_price": final,
+            "action": "hold_floor" if final > price + 0.001 else "accept",
+            "reason": (
+                "Draft price for a digital file. The physical-goods margin floor does not apply. "
+                "Nothing is posted, and payout and tax details are still missing."
+            ),
+            "digital": True,
+        }
+        if minimum and price + 0.001 < minimum:
+            decision["reason"] = (
+                f"The platform minimum is {money(minimum)}. The chief held the draft at that minimum. Nothing is posted."
+            )
+        if cap is not None and final > cap + 0.001:
+            decision["action"] = "exclude"
+            decision["final_price"] = None
+            decision["reason"] = "The draft price is above the brief's cap, so the chief left it off this rack."
+        return decision
     quoted = quote(float(product["price"]), int(product["id"]))
     recommended = quoted["recommended_price"]
     floor = quoted["floor_price"]

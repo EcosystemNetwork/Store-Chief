@@ -1,0 +1,41 @@
+[
+  {
+    "id": "201",
+    "title": "LOAR story-world character mini",
+    "description": "Draft of a first character mini from a LOAR story world, for 3D printing hobbyists. Planned files are STL and 3MF. No print file exists yet, and nothing is listed.",
+    "pitch": "First listing draft: a character mini from a LOAR story world. Planned files are STL and 3MF. The file is not made yet.",
+    "category": "3D printable",
+    "price": 8.0,
+    "price_floor": 0,
+    "digital": true,
+    "image": "brand/avatar.png",
+    "rating": 0,
+    "rating_count": 0
+  },
+  {
+    "id": "202",
+    "title": "LOAR story-world game asset",
+    "description": "Draft of a first game asset from a LOAR story world, for developers in Unity, Unreal, or Blender. Planned file is FBX. No asset file exists yet, and nothing is listed.",
+    "pitch": "First listing draft: a game asset from a LOAR story world. Planned file is FBX for Unity, Unreal, and Blender. The file is not made yet.",
+    "category": "Game asset",
+    "price": 12.0,
+    "price_floor": 0,
+    "digital": true,
+    "image": "brand/avatar.png",
+    "rating": 0,
+    "rating_count": 0
+  },
+  {
+    "id": "203",
+    "title": "LOAR studio download",
+    "description": "Draft of a first studio download for supporters: a LOAR story-world miniature or asset when the file exists. Nothing is listed, and the Patreon page is unpublished.",
+    "pitch": "First offer draft for supporters of the studio. A story-world miniature or asset will be the download once the file exists.",
+    "category": "Studio",
+    "price": 5.0,
+    "price_floor": 0,
+    "digital": true,
+    "image": "brand/banner.png",
+    "rating": 0,
+    "rating_count": 0
+  }
+]

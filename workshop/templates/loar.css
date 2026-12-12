@@ -1,0 +1,52 @@
+:root {
+  --ink: #E3ECFF;
+  --muted: #b7c0de;
+  --paper: #1A1610;
+  --card: #302C4F;
+  --line: rgba(227, 236, 255, 0.16);
+  --rust: #6C6FBE;
+  --moss: #9aa0e0;
+}
+
+body {
+  background:
+    radial-gradient(800px 280px at 100% -40px, rgba(108, 111, 190, 0.35), transparent 55%),
+    #1A1610;
+  color: #E3ECFF;
+  font-family: "DM Sans", "Avenir Next", "Segoe UI", sans-serif;
+}
+
+h1, .mark {
+  font-family: "Fraunces", "Iowan Old Style", Palatino, serif;
+}
+
+.mast {
+  background: rgba(26, 22, 16, 0.92);
+  border-bottom-color: rgba(227, 236, 255, 0.16);
+}
+
+.logo { height: 36px; width: auto; }
+
+.draft-flag {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #6C6FBE;
+  color: #1A1610;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.card, .cart-lines li {
+  background: #302C4F;
+  border-color: rgba(227, 236, 255, 0.16);
+}
+
+.photo { background: #241f38; }
+
+button, .button { background: #6C6FBE; color: #1A1610; }
+
+.site-foot { border-top-color: rgba(227, 236, 255, 0.16); }

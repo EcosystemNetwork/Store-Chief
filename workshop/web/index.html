@@ -6,13 +6,13 @@
   <title>Store Chief</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%231c1712' width='32' height='32' rx='6'/%3E%3Cpath d='M8 22V10h4.2c2.7 0 4.3 1.4 4.3 3.6 0 2.3-1.6 3.7-4.3 3.7H11.2V22H8zm3.2-7.2h.8c1.2 0 1.8-.6 1.8-1.6s-.6-1.5-1.8-1.5h-.8v3.1zM18 22l3.2-12H25l3.2 12h-3.3l-.5-2.1h-3.6L20.3 22H18zm3.4-4.6h2.5L22.6 13l-1.2 4.4z' fill='%23f3eadc'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,560;9..144,650&display=swap">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
   <header class="top">
     <div>
-      <p class="eyebrow">Santa's Chief of Staff</p>
+      <p class="eyebrow">LOAR · Santa's Chief of Staff</p>
       <h1>Store Chief</h1>
     </div>
     <div class="meter" id="meter" aria-live="polite">
@@ -26,18 +26,34 @@
     <aside>
       <form id="brief-form">
         <label for="brief">One-line brief</label>
-        <textarea id="brief" name="brief" maxlength="240" required>holiday gifts for gamers under $50</textarea>
+        <textarea id="brief" name="brief" maxlength="240" required>LOAR 3D printable minis and game assets</textarea>
         <button type="submit" id="run-button">Run the desk</button>
       </form>
       <div class="presets">
         <button type="button" data-preset="holiday gifts for gamers under $50">Gamers under $50</button>
         <button type="button" data-preset="winter jackets under $60">Winter jackets under $60</button>
       </div>
-      <p class="aside-note" id="mode-note">Demo mode uses fixtures. Secret values stay in memory and are never printed. The meter scans every agent output.</p>
+      <p class="aside-note" id="mode-note">Demo mode never posts to a marketplace. Secret values stay in memory. Pick a LOAR store, or use the workshop-catalog presets.</p>
       <p class="error" id="form-error" hidden></p>
     </aside>
 
     <main>
+      <section>
+        <div class="section-label row">
+          <span>Today</span>
+          <a href="/shop">Open the LOAR shop</a>
+        </div>
+        <div class="panel" id="daily-brief"><p class="muted">The chief's brief loads with the shop.</p></div>
+        <div id="orders"></div>
+      </section>
+      <section>
+        <div class="section-label row">
+          <span>LOAR stores</span>
+          <span id="sell-block" class="muted"></span>
+        </div>
+        <div class="stores" id="stores"></div>
+        <article class="panel" id="store-detail" hidden></article>
+      </section>
       <section>
         <div class="section-label">Who sees which secret name</div>
         <div class="org" id="org">
@@ -70,6 +86,11 @@
             <header><h2>Ops</h2><span class="state">Idle</span></header>
             <p>Writes the launch checklist and a sample order.</p>
             <div class="chips"><span class="chip">ORDER_WEBHOOK_SECRET</span></div>
+          </article>
+          <article class="seat" data-agent="payments">
+            <header><h2>Payments</h2><span class="state">Idle</span></header>
+            <p>Stripe Checkout in test mode. Demo checkout does not charge a card.</p>
+            <div class="chips"><span class="chip">STRIPE_SECRET_KEY</span><span class="chip">STRIPE_WEBHOOK_SECRET</span></div>
           </article>
           <article class="seat gateway" data-agent="model-gateway">
             <header><h2>Model gateway</h2><span class="state">Idle</span></header>

@@ -8,8 +8,10 @@ import sys
 from pathlib import Path
 
 from workshop.config import DEFAULT_BRIEF, POLICY, project_root
+from workshop.listings import store_brief
 from workshop.orchestrator import execute
 from workshop.secrets import SecretError
+from workshop.stores import StoreError, load_stores, sign_in_label
 
 
 def _print_run(result: dict) -> None:
@@ -33,10 +35,12 @@ def _ok(result: dict) -> bool:
     )
 
 
-def cmd_run(brief: str, mode: str) -> int:
+def cmd_run(brief: str, mode: str, store_id: str | None = None) -> int:
+    if store_id and brief == DEFAULT_BRIEF:
+        brief = store_brief(store_id)
     try:
-        result = execute(brief, mode)
-    except (SecretError, ValueError) as exc:
+        result = execute(brief, mode, store_id=store_id)
+    except (SecretError, ValueError, StoreError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     _print_run(result)
@@ -52,6 +56,15 @@ def cmd_smoke() -> int:
     print(result["leak_line"])
     print(result.get("store_dir") or "")
     return 0 if _ok(result) else 1
+
+
+def cmd_stores() -> int:
+    print(f"{'status':<14} {'platform':<24} blockers")
+    for store in load_stores():
+        blockers = "; ".join(store.get("blockers") or [])
+        print(f"{store['status']:<14} {store['platform']:<24} {blockers}")
+        print(f"{'':<14} {sign_in_label(store)}")
+    return 0
 
 
 def cmd_policy() -> int:
@@ -115,6 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = run.add_mutually_exclusive_group()
     mode.add_argument("--demo", action="store_true", help="Fixtures only. This is the default.")
     mode.add_argument("--live", action="store_true", help="Call Grok with XAI_API_KEY. Values are not printed.")
+    run.add_argument("--store", default=None, help="LOAR store id, such as cults3d. Draft only. Nothing is posted.")
 
     serve = sub.add_parser("serve", help="Start the desk UI")
     serve.add_argument("--host", default=None)
@@ -123,11 +137,14 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("smoke", help="Run the demo brief and print the leak line")
     sub.add_parser("policy", help="Print which agent may see which secret names")
+    sub.add_parser("stores", help="Print LOAR store status and blockers")
     sub.add_parser("build", help="Write a static dist/ snapshot of the demo")
 
     args = parser.parse_args(argv)
     if args.cmd == "run":
-        return cmd_run(args.brief, "live" if args.live else "demo")
+        return cmd_run(args.brief, "live" if args.live else "demo", args.store)
+    if args.cmd == "stores":
+        return cmd_stores()
     if args.cmd == "serve":
         return cmd_serve(args.host, args.port, warmup=not args.no_warmup)
     if args.cmd == "smoke":

@@ -13,8 +13,13 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from workshop.brief import clean_brief
+from workshop.commerce import CommerceError, daily_brief, get_order, list_orders, place_order, quote, refund, resolve_download, snapshot
 from workshop.config import DEFAULT_BRIEF, MARGIN_FLOOR, POLICY, runs_root
+from workshop.payments import collect_demo_payment
+from workshop.listings import draft_listing, store_brief
 from workshop.orchestrator import execute
+from workshop.shopfront import SHOP_JS, THEME, render_checkout, render_order, render_shop
+from workshop.stores import StoreError, get_store, load_brand, load_stores, sign_in_label, brand_dir
 
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 MAX_BODY = 4_096
@@ -41,6 +46,7 @@ MANDATES = {
     "pricing": "Quotes competitor prices. It does not set the final price.",
     "builder": "Writes the static storefront, including the cart.",
     "ops": "Writes the launch checklist and a sample order.",
+    "payments": "Stripe Checkout. Demo mode does not charge a card.",
     "model-gateway": "The only process allowed to call the model.",
 }
 
@@ -100,9 +106,47 @@ def _remember(run: dict) -> None:
             shutil.rmtree(parent, ignore_errors=True)
 
 
-def start_run(brief: str) -> dict:
+def stores_payload() -> dict:
+    brand = load_brand()
+    public_brand = {
+        "id": brand["id"],
+        "name": brand["name"],
+        "tagline": brand["tagline"],
+        "website": brand["website"],
+        "colors": brand["colors"],
+        "fonts": brand["fonts"],
+        "niche": brand["niche"],
+        "audience": brand["audience"],
+        "sell_block": brand["sell_block"],
+    }
+    rows = []
+    for store in load_stores():
+        rows.append(
+            {
+                "id": store["id"],
+                "platform": store["platform"],
+                "status": store["status"],
+                "handle": store.get("handle") or "",
+                "url": store.get("url"),
+                "url_kind": store.get("url_kind"),
+                "sign_in": store.get("sign_in"),
+                "sign_in_label": sign_in_label(store),
+                "secret_names": list(store.get("secret_names") or []),
+                "blockers": list(store.get("blockers") or []),
+                "branding": store.get("branding") or "",
+                "notes": store.get("notes") or "",
+                "brief": store_brief(store["id"]),
+                "listing": draft_listing(store, brand),
+            }
+        )
+    return {"brand": public_brand, "stores": rows}
+
+
+def start_run(brief: str, store_id: str | None = None) -> dict:
     global _inflight
     text = clean_brief(brief)
+    if store_id:
+        get_store(store_id)
     with _lock:
         if _inflight >= 2:
             raise DeskBusy("The desk is already running two briefs.")
@@ -117,13 +161,12 @@ def start_run(brief: str) -> dict:
     def job() -> None:
         global _inflight
         try:
-            result = execute(
-                text,
-                "demo",
-                on_event=on_event,
-                catalog_source=os.environ.get("CATALOG_SOURCE") or None,
-                run_id=run_id,
-            )
+            kwargs = {"on_event": on_event, "run_id": run_id}
+            if store_id:
+                kwargs["store_id"] = store_id
+            else:
+                kwargs["catalog_source"] = os.environ.get("CATALOG_SOURCE") or None
+            result = execute(text, "demo", **kwargs)
             with _lock:
                 events = list(run["events"])
                 run.clear()
@@ -178,7 +221,10 @@ def resolve_inside(root: Path, relative: str) -> Path | None:
 
 def warmup() -> None:
     try:
-        result = execute(DEFAULT_BRIEF, "demo", catalog_source=os.environ.get("CATALOG_SOURCE") or None)
+        if os.environ.get("CATALOG_SOURCE") == "fixture":
+            result = execute(DEFAULT_BRIEF, "demo", catalog_source="fixture")
+        else:
+            result = execute("LOAR 3D printable minis and game assets", "demo")
     except Exception as exc:
         print(f"Warmup did not finish ({type(exc).__name__}). Submit a brief to run the desk.", flush=True)
         return
@@ -213,6 +259,75 @@ class DeskHandler(BaseHTTPRequestHandler):
         if path == "/api/policy":
             self._json(200, _policy_payload())
             return
+        if path == "/api/stores":
+            self._json(200, stores_payload())
+            return
+        if path.startswith("/api/stores/"):
+            store_id = path[len("/api/stores/") :]
+            try:
+                get_store(store_id)
+            except StoreError:
+                self._json(404, {"error": "Unknown store"})
+                return
+            payload = stores_payload()
+            row = next(item for item in payload["stores"] if item["id"] == store_id)
+            self._json(200, row)
+            return
+        if path == "/shop":
+            self._bytes(200, render_shop().encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if path == "/shop/checkout":
+            self._bytes(200, render_checkout().encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if path == "/shop/theme.css":
+            self._bytes(200, THEME.encode("utf-8"), "text/css; charset=utf-8")
+            return
+        if path == "/shop/shop.js":
+            self._bytes(200, SHOP_JS.encode("utf-8"), "text/javascript; charset=utf-8")
+            return
+        if path.startswith("/shop/order/"):
+            order_id = path[len("/shop/order/") :]
+            if get_order(order_id) is None and order_id != "":
+                self._bytes(404, render_order(order_id).encode("utf-8"), "text/html; charset=utf-8")
+                return
+            self._bytes(200, render_order(order_id).encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if path.startswith("/dl/"):
+            found = resolve_download(path[len("/dl/") :])
+            if found is None:
+                self._json(404, {"error": "Download is not available"})
+                return
+            file_path, _title = found
+            data = file_path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", f'attachment; filename="{file_path.name}"')
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == "/api/commerce":
+            self._json(200, snapshot())
+            return
+        if path == "/api/orders":
+            self._json(200, {"orders": list_orders()})
+            return
+        if path == "/api/brief":
+            blockers = []
+            for store in load_stores():
+                if store.get("blockers"):
+                    blockers.append(f"{store['platform']}: {store['blockers'][0]}")
+            self._json(200, daily_brief(blockers))
+            return
+        if path.startswith("/brand/"):
+            name = path[len("/brand/") :]
+            if name not in {"avatar.png", "banner.png", "logo.png"}:
+                self._json(404, {"error": "Not found"})
+                return
+            self._file(brand_dir() / name, "image/png")
+            return
         if path == "/api/runs/latest":
             with _lock:
                 view = _client_view(_runs[-1]) if _runs else None
@@ -246,6 +361,13 @@ class DeskHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if path == "/api/checkout":
+            self._checkout()
+            return
+        if path.startswith("/api/orders/") and path.endswith("/refund"):
+            order_id = path[len("/api/orders/") : -len("/refund")]
+            self._refund(order_id)
+            return
         if path != "/api/runs":
             self._json(404, {"error": "Not found"})
             return
@@ -273,12 +395,80 @@ class DeskHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"error": str(exc)})
             return
+        store_id = payload.get("store_id") or None
+        if store_id is not None and not isinstance(store_id, str):
+            self._json(400, {"error": "Unknown store"})
+            return
         try:
-            run = start_run(brief)
+            run = start_run(brief, store_id)
         except DeskBusy as exc:
             self._json(429, {"error": str(exc)})
             return
+        except (StoreError, ValueError):
+            self._json(400, {"error": "Unknown store"})
+            return
         self._json(202, {"id": run["id"], "status": "running", "brief": brief, "mode": "demo"})
+
+    def _read_json(self, limit: int) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            self._json(400, {"error": "JSON body required"})
+            return None
+        if length <= 0 or length > limit:
+            self._json(400, {"error": "JSON body required"})
+            return None
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._json(400, {"error": "JSON body required"})
+            return None
+        if not isinstance(payload, dict):
+            self._json(400, {"error": "JSON body required"})
+            return None
+        return payload
+
+    def _checkout(self) -> None:
+        if _limited():
+            self._json(429, {"error": "Too many checkouts. Wait a minute and try again."})
+            return
+        payload = self._read_json(12_000)
+        if payload is None:
+            return
+        lines = payload.get("lines")
+        if not isinstance(lines, list) or len(lines) > 12:
+            self._json(400, {"error": "The cart is empty"})
+            return
+        try:
+            priced = quote(lines, str(payload.get("discount") or ""))
+            payment = collect_demo_payment(priced["total"], priced["currency"])
+            order = place_order(
+                lines,
+                {"name": payload.get("name"), "email": payload.get("email")},
+                str(payload.get("discount") or ""),
+                payment,
+            )
+        except CommerceError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, {"order": order, "charged": False})
+
+    def _refund(self, order_id: str) -> None:
+        if _limited():
+            self._json(429, {"error": "Too many requests."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = 0
+        if length > 0:
+            self.rfile.read(min(length, 2000))
+        try:
+            order = refund(order_id)
+        except CommerceError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, {"order": order, "charged": False})
 
     def _store(self, path: str) -> None:
         parts = path.split("/")

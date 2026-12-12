@@ -15,6 +15,11 @@
   const frame = document.querySelector("#store-frame");
   const frameEmpty = document.querySelector("#frame-empty");
   const storeLink = document.querySelector("#store-link");
+  const storesEl = document.querySelector("#stores");
+  const storeDetail = document.querySelector("#store-detail");
+  const sellBlock = document.querySelector("#sell-block");
+  let selectedStore = null;
+  let storeRows = [];
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -116,7 +121,9 @@
       const math = el(
         "p",
         null,
-        "List " + money(row.list_price) + " · cost " + money(row.cost) + " · floor " + money(row.floor_price) + " · competitor " + money(row.competitor_price) + " · " + (row.action || "")
+        row.digital
+          ? "Draft price " + money(row.final_price || row.list_price) + " · " + (row.action || "")
+          : "List " + money(row.list_price) + " · cost " + money(row.cost) + " · floor " + money(row.floor_price) + " · competitor " + money(row.competitor_price) + " · " + (row.action || "")
       );
       card.append(math);
       card.append(el("p", null, row.reason || ""));
@@ -207,6 +214,113 @@
     throw new Error("The run took too long.");
   }
 
+  function safeUrl(url) {
+    if (typeof url !== "string" || !url.startsWith("https://")) return "";
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "https:" ? parsed.href : "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function statusLabel(status) {
+    return ({
+      live: "Live",
+      unpublished: "Unpublished",
+      setup: "Setup",
+      not_created: "Not created",
+      existing: "Existing account",
+      parked: "Parked",
+    })[status] || status;
+  }
+
+  function renderStores() {
+    storesEl.replaceChildren();
+    storeRows.forEach((store) => {
+      const card = el("article", "store-card" + (selectedStore === store.id ? " is-selected" : ""));
+      card.append(el("span", "pill " + store.status, statusLabel(store.status)));
+      card.append(el("h2", null, store.platform));
+      if (store.handle) card.append(el("p", null, store.handle));
+      const blocker = (store.blockers || [])[0];
+      if (blocker) card.append(el("p", null, blocker));
+      card.addEventListener("click", () => showStore(store.id));
+      storesEl.append(card);
+    });
+  }
+
+  function showStore(id) {
+    selectedStore = id;
+    const store = storeRows.find((item) => item.id === id);
+    renderStores();
+    if (!store) {
+      storeDetail.hidden = true;
+      return;
+    }
+    briefInput.value = store.brief;
+    storeDetail.hidden = false;
+    storeDetail.replaceChildren();
+    storeDetail.append(el("h3", null, store.platform));
+    storeDetail.append(el("p", null, store.sign_in_label));
+    if (store.notes) storeDetail.append(el("p", null, store.notes));
+    if (store.branding) storeDetail.append(el("p", null, store.branding));
+    (store.blockers || []).forEach((blocker) => storeDetail.append(el("p", null, blocker)));
+    const href = safeUrl(store.url);
+    if (href) {
+      const link = el("a", null, store.url_kind === "profile" ? "Open profile" : "Open link");
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener";
+      storeDetail.append(link);
+    }
+    const listing = store.listing || {};
+    storeDetail.append(el("p", "draft-flag", listing.paste_ready ? "Draft listing. Nothing has been posted." : "Do not publish."));
+    if (listing.warning) storeDetail.append(el("p", null, listing.warning));
+    if (listing.paste_ready) {
+      const price = listing.price == null ? "" : money(listing.price);
+      const block = [listing.title, price, listing.price_note, (listing.tags || []).join(", "), "", listing.description].filter((line) => line != null).join("\n");
+      const copy = el("div", "draft-copy", block);
+      storeDetail.append(copy);
+      (listing.images || []).forEach((image) => {
+        const size = image.width ? image.width + "×" + image.height : "";
+        storeDetail.append(el("p", "muted", [image.role, image.file, size, image.note].filter(Boolean).join(" · ")));
+      });
+      const actions = el("div", "store-actions");
+      const copyButton = el("button", "text-button", "Copy draft");
+      copyButton.type = "button";
+      copyButton.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        try {
+          await navigator.clipboard.writeText(copy.textContent || "");
+          copyButton.textContent = "Copied";
+        } catch (error) {
+          copyButton.textContent = "Select the draft above";
+        }
+      });
+      const runButtonLocal = el("button", "text-button", "Run this store");
+      runButtonLocal.type = "button";
+      runButtonLocal.addEventListener("click", (event) => {
+        event.stopPropagation();
+        form.requestSubmit();
+      });
+      actions.append(copyButton, runButtonLocal);
+      storeDetail.append(actions);
+    }
+  }
+
+  async function loadStores() {
+    try {
+      const response = await fetch("/api/stores");
+      if (!response.ok) return;
+      const payload = await response.json();
+      storeRows = payload.stores || [];
+      if (sellBlock && payload.brand) sellBlock.textContent = payload.brand.sell_block || "";
+      renderStores();
+    } catch (error) {
+      /* The stores board needs the desk server. */
+    }
+  }
+
   async function boot() {
     try {
       const latest = await fetch("/api/runs/latest");
@@ -233,7 +347,7 @@
       const response = await fetch("/api/runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brief: briefInput.value, mode: "demo" }),
+        body: JSON.stringify({ brief: briefInput.value, mode: "demo", store_id: selectedStore }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "The desk could not start.");
@@ -248,10 +362,72 @@
 
   document.querySelectorAll("[data-preset]").forEach((button) => {
     button.addEventListener("click", () => {
+      selectedStore = null;
+      renderStores();
+      storeDetail.hidden = true;
       briefInput.value = button.getAttribute("data-preset") || "";
       form.requestSubmit();
     });
   });
 
+  function renderBrief(brief) {
+    const node = document.querySelector("#daily-brief");
+    if (!node || !brief) return;
+    node.replaceChildren();
+    node.append(el("h3", null, brief.headline || "Today"));
+    node.append(el("p", null, brief.summary || ""));
+    node.append(el("p", "muted", "Demo orders: " + (brief.orders || 0) + ". Charged: no."));
+    (brief.channel_blockers || []).slice(0, 4).forEach((line) => node.append(el("p", null, line)));
+  }
+
+  function renderOrders(payload) {
+    const node = document.querySelector("#orders");
+    if (!node) return;
+    node.replaceChildren();
+    const orders = (payload && payload.orders) || [];
+    if (!orders.length) {
+      node.append(el("p", "muted", "No orders yet. A test checkout on the LOAR shop lands here."));
+      return;
+    }
+    orders.forEach((order) => {
+      const card = el("article", "panel");
+      card.append(el("h3", null, order.id + " · " + order.status));
+      card.append(el("p", null, (order.customer && order.customer.email) || ""));
+      card.append(el("p", "muted", "Total " + money(order.total) + ". Charged: no."));
+      if (order.status !== "refunded") {
+        const button = el("button", "text-button", "Refund test order");
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          await fetch("/api/orders/" + order.id + "/refund", { method: "POST" });
+          loadOrders();
+        });
+        card.append(button);
+      }
+      node.append(card);
+    });
+  }
+
+  async function loadBrief() {
+    try {
+      const response = await fetch("/api/brief");
+      if (response.ok) renderBrief(await response.json());
+    } catch (error) {
+      /* The brief needs the desk server. */
+    }
+  }
+
+  async function loadOrders() {
+    try {
+      const response = await fetch("/api/orders");
+      if (response.ok) renderOrders(await response.json());
+    } catch (error) {
+      /* Orders need the desk server. */
+    }
+  }
+
+  loadStores();
+  loadBrief();
+  loadOrders();
+  setInterval(loadOrders, 4000);
   boot();
 })();

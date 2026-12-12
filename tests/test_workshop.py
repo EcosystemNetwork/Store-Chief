@@ -433,5 +433,216 @@ class PolicyPageTests(unittest.TestCase):
         self.assertNotIn("wksec_", page)
 
 
+class LoarStoreTests(unittest.TestCase):
+    def test_records_cover_every_shop_without_credentials(self):
+        from workshop.listings import draft_listing, store_brief
+        from workshop.stores import load_brand, load_stores, sign_in_label
+
+        stores = load_stores()
+        ids = {store["id"] for store in stores}
+        self.assertEqual(
+            ids,
+            {
+                "cults3d",
+                "printables",
+                "thangs",
+                "cgtrader",
+                "myminifactory",
+                "kofi",
+                "mercari",
+                "unity",
+                "patreon",
+                "etsy",
+                "creative-market",
+                "fab",
+                "renderhub",
+                "ebay",
+                "gumroad",
+                "turbosquid",
+                "daz",
+                "makerworld",
+                "shopify",
+            },
+        )
+        brand = load_brand()
+        self.assertEqual(brand["tagline"], "Create cinematic universes with AI. Own them on-chain.")
+        self.assertEqual(brand["colors"]["background"], "#1A1610")
+        self.assertEqual(brand["fonts"]["heading"], "Fraunces")
+        self.assertEqual(brand["fonts"]["body"], "DM Sans")
+        blob = json.dumps({"stores": stores, "brand": brand}).lower()
+        self.assertNotIn("gmail.com", blob)
+        self.assertNotIn("password", blob)
+        self.assertNotIn("theemasterclaw@", blob)
+        by_id = {store["id"]: store for store in stores}
+        self.assertEqual(by_id["etsy"]["status"], "setup")
+        self.assertEqual(by_id["etsy"]["handle"], "LOARfun")
+        self.assertTrue(any("payout" in item.lower() or "bank" in item.lower() for item in by_id["etsy"]["blockers"]))
+        self.assertEqual(by_id["fab"]["status"], "not_created")
+        self.assertEqual(by_id["renderhub"]["status"], "not_created")
+        self.assertEqual(by_id["patreon"]["status"], "unpublished")
+        self.assertEqual(by_id["cults3d"]["url"], "https://cults3d.com/en/users/LOAR")
+        self.assertEqual(by_id["gumroad"]["secret_names"], ["LOAR_GUMROAD_LOGIN"])
+        self.assertIn("LOAR_GUMROAD_LOGIN", sign_in_label(by_id["gumroad"]))
+        self.assertIn("No password", sign_in_label(by_id["cults3d"]))
+        self.assertEqual(by_id["turbosquid"]["status"], "parked")
+        parked = draft_listing(by_id["turbosquid"], brand)
+        self.assertFalse(parked["paste_ready"])
+        self.assertTrue(parked["draft"])
+        self.assertFalse(parked["posted"])
+        listing = draft_listing(by_id["printables"], brand)
+        self.assertTrue(listing["draft"])
+        self.assertFalse(listing["posted"])
+        self.assertGreaterEqual(listing["price"], 5)
+        self.assertIn("STL file", listing["tags"])
+        self.assertIn("3D printable", listing["description"])
+        self.assertTrue(any(image["width"] == 1000 for image in listing["images"]))
+        self.assertIn("Cults3D", store_brief("cults3d"))
+        etsy = draft_listing(by_id["etsy"], brand)
+        self.assertIn("Welcome to LOAR", etsy["description"])
+        self.assertTrue(any(image["width"] == 2000 for image in etsy["images"]))
+
+    def test_store_run_is_a_branded_draft(self):
+        tmp = tempfile.mkdtemp(prefix="workshop-loar-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        result = execute("LOAR draft a 3D printable mini for Cults3D", "demo", store_id="cults3d", runs_dir=Path(tmp))
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["leak_line"], "secrets leaked: 0")
+        self.assertEqual(result["loar_store"]["platform"], "Cults3D")
+        self.assertEqual(result["catalog"]["source"], "loar")
+        self.assertTrue(result["listing"]["draft"])
+        self.assertFalse(result["listing"]["posted"])
+        self.assertEqual([item["id"] for item in result["accepted"]], ["201"])
+        page = Path(result["store_dir"], "index.html").read_text(encoding="utf-8")
+        self.assertIn("LOAR story-world character mini", page)
+        self.assertIn("Draft. Nothing has been posted.", page)
+        self.assertIn("DM+Sans", page)
+        self.assertIn("#1A1610", Path(result["store_dir"], "loar.css").read_text(encoding="utf-8"))
+        self.assertNotIn("gmail.com", page)
+        blockers = [item["label"] for item in result["checklist"]]
+        self.assertIn("Posted to the platform", blockers)
+        self.assertTrue(any("payout" in label.lower() for label in blockers))
+        posted = next(item for item in result["checklist"] if item["id"] == "posted")
+        self.assertFalse(posted["ready"])
+
+
+class CommerceTests(unittest.TestCase):
+    def setUp(self):
+        from workshop.commerce import reset
+
+        reset()
+
+    def test_demo_checkout_discount_download_and_refund(self):
+        from workshop.commerce import inventory_of, place_order, refund, resolve_download
+
+        order = place_order(
+            [{"variant_id": "mini-stl", "qty": 2}],
+            {"name": "Ada Maker", "email": "ada@example.com"},
+            "LOAR10",
+            {"accepted": True, "charged": False, "provider": "demo"},
+        )
+        self.assertEqual(order["id"], "LOAR-1001")
+        self.assertFalse(order["payment"]["charged"])
+        self.assertEqual(order["total"], 14.4)
+        self.assertEqual(inventory_of("mini-stl"), 18)
+        self.assertTrue(order["draft"])
+        token = order["downloads"][0]["path"].rsplit("/", 1)[-1]
+        found = resolve_download(token)
+        self.assertIsNotNone(found)
+        self.assertIn(b"DRAFT", found[0].read_bytes())
+        refunded = refund(order["id"])
+        self.assertEqual(refunded["status"], "refunded")
+        self.assertEqual(inventory_of("mini-stl"), 20)
+        self.assertIsNone(resolve_download(token))
+
+    def test_download_expires_and_stripe_stays_with_payments(self):
+        from workshop.commerce import place_order, resolve_download
+        from workshop.payments import verify_stripe_signature
+        from workshop.secrets import Vault, child_env
+        from workshop.shopfront import render_shop
+
+        order = place_order(
+            [{"variant_id": "asset-fbx", "qty": 1}],
+            {"name": "Ada Maker", "email": "ada@example.com"},
+            "",
+            {"accepted": True, "charged": False, "provider": "demo"},
+            ttl=-1,
+        )
+        token = order["downloads"][0]["path"].rsplit("/", 1)[-1]
+        self.assertIsNone(resolve_download(token))
+        page = render_shop()
+        self.assertIn("LOAR story-world character mini", page)
+        self.assertIn("Draft", page)
+        self.assertNotIn("sk_test", page)
+        secret = "wksec_stripe_hook_test_123456"
+        payload = b'{"type":"checkout.session.completed"}'
+        stamp = 1_700_000_000
+        import hashlib
+        import hmac
+
+        signed = hmac.new(secret.encode(), f"{stamp}.".encode() + payload, hashlib.sha256).hexdigest()
+        header = f"t={stamp},v1={signed}"
+        self.assertTrue(verify_stripe_signature(payload, header, secret, now=stamp))
+        self.assertFalse(verify_stripe_signature(payload, header, "wksec_other_hook_123456789", now=stamp))
+        vault = Vault(
+            {
+                "STRIPE_SECRET_KEY": "wksec_stripe_key_1234567890",
+                "STRIPE_WEBHOOK_SECRET": secret,
+                "XAI_API_KEY": "wksec_model_should_not_reach_payments",
+                "SHOPIFY_ADMIN_TOKEN": "wksec_shopify_should_stay_put_123",
+            },
+            "test",
+        )
+        env = child_env("payments", vault, {"WORKSHOP_MODE": "demo"})
+        self.assertIn("STRIPE_SECRET_KEY", env)
+        self.assertIn("STRIPE_WEBHOOK_SECRET", env)
+        self.assertNotIn("XAI_API_KEY", env)
+        self.assertNotIn("SHOPIFY_ADMIN_TOKEN", env)
+
+    def test_http_checkout_does_not_charge(self):
+        from workshop.commerce import reset
+        from workshop.server import make_server, reset_desk
+
+        reset()
+        reset_desk()
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            body = json.dumps(
+                {
+                    "name": "Ada Maker",
+                    "email": "ada@example.com",
+                    "discount": "",
+                    "lines": [{"variant_id": "prop-stl", "qty": 1}],
+                }
+            ).encode("utf-8")
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/checkout",
+                data=body,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request) as response:
+                payload = json.load(response)
+            self.assertFalse(payload["charged"])
+            self.assertEqual(payload["order"]["status"], "fulfilled")
+            self.assertNotIn("wksec_", json.dumps(payload))
+            download = payload["order"]["downloads"][0]["path"]
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{download}") as response:
+                self.assertIn(b"DRAFT", response.read())
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/orders") as response:
+                orders = json.load(response)["orders"]
+            self.assertEqual(orders[0]["id"], payload["order"]["id"])
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/brief") as response:
+                brief = json.load(response)
+            self.assertIn("does not charge", brief["summary"])
+            self.assertFalse(brief["charged"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            reset_desk()
+            reset()
+
+
 if __name__ == "__main__":
     unittest.main()
