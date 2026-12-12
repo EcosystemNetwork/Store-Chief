@@ -1,0 +1,437 @@
+import json
+import os
+import shutil
+import stat
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from workshop.brief import parse_brief
+from workshop.catalog import CatalogError, load_fixture, normalize_shopify_payload, shopify_products_url
+from workshop.config import ALL_SECRET_NAMES, POLICY, project_root
+from workshop.leakcheck import find_leaks, leak_line
+from workshop.orchestrator import execute
+from workshop.pricing import decide
+from workshop.secrets import SecretError, Vault, child_env, fetch_op_secrets
+from workshop.server import make_server, reset_desk
+from workshop.storefront import render_index
+
+ROOT = project_root()
+SENTINEL = "wksec_parent_should_not_leak_xx"
+
+
+class BriefTests(unittest.TestCase):
+    def test_price_cap_and_gaming_keywords(self):
+        parsed = parse_brief("holiday gifts for gamers under $50")
+        self.assertEqual(parsed["price_cap"], 50.0)
+        self.assertIn("gaming", parsed["keywords"])
+        self.assertIn("electronics", parsed["categories"])
+
+    def test_jacket_cap(self):
+        parsed = parse_brief("winter jackets under $60")
+        self.assertEqual(parsed["price_cap"], 60.0)
+        self.assertIn("jacket", parsed["keywords"])
+        self.assertIn("men's clothing", parsed["categories"])
+
+    def test_rejects_empty_and_long_briefs(self):
+        with self.assertRaises(ValueError):
+            parse_brief("   ")
+        with self.assertRaises(ValueError):
+            parse_brief("gifts " * 80)
+
+
+class PricingTests(unittest.TestCase):
+    def test_gaming_drive_cannot_clear_the_cap(self):
+        product = next(item for item in load_fixture() if item["id"] == "12")
+        decision = decide(product, 50)
+        self.assertEqual(decision["action"], "exclude")
+        self.assertGreater(decision["floor_price"], 50)
+        self.assertLess(decision["competitor_price"], decision["floor_price"])
+        self.assertIsNone(decision["final_price"])
+
+    def test_floor_hold_stays_sellable(self):
+        product = next(item for item in load_fixture() if item["id"] == "2")
+        decision = decide(product, 50)
+        self.assertEqual(decision["action"], "hold_floor")
+        self.assertGreaterEqual(decision["final_price"], decision["floor_price"])
+        self.assertLessEqual(decision["final_price"], 50)
+
+
+class SecretTests(unittest.TestCase):
+    def test_child_env_is_least_privilege(self):
+        vault = Vault(
+            {
+                "XAI_API_KEY": "wksec_model_key_should_not_spread",
+                "CATALOG_API_KEY": "wksec_catalog_only_12345678",
+                "SHOPIFY_ADMIN_TOKEN": "wksec_shopify_only_12345678",
+                "COMPETITOR_API_KEY": "wksec_competitor_only_123456",
+                "ORDER_WEBHOOK_SECRET": "wksec_order_hook_only_123456",
+                "MARKET_DATA_API_KEY": "wksec_market_only_123456789",
+            },
+            "test",
+        )
+        previous = os.environ.get("XAI_API_KEY")
+        os.environ["XAI_API_KEY"] = SENTINEL
+        try:
+            sourcing = child_env("sourcing", vault, {"WORKSHOP_MODE": "demo", "CATALOG_SOURCE": "fixture"})
+            chief = child_env("chief", vault, {"WORKSHOP_MODE": "demo"})
+            gateway = child_env("model-gateway", vault, {"WORKSHOP_MODE": "demo", "LLM_MODEL": "grok-4.7"})
+        finally:
+            if previous is None:
+                os.environ.pop("XAI_API_KEY", None)
+            else:
+                os.environ["XAI_API_KEY"] = previous
+        self.assertNotIn("XAI_API_KEY", sourcing)
+        self.assertNotIn("COMPETITOR_API_KEY", sourcing)
+        self.assertEqual(sourcing["CATALOG_API_KEY"], vault.values["CATALOG_API_KEY"])
+        self.assertEqual(sourcing["SHOPIFY_ADMIN_TOKEN"], vault.values["SHOPIFY_ADMIN_TOKEN"])
+        for name in ALL_SECRET_NAMES:
+            self.assertNotIn(name, chief)
+        self.assertEqual(set(gateway) & set(ALL_SECRET_NAMES), {"XAI_API_KEY"})
+        self.assertNotIn(SENTINEL, json.dumps(sourcing))
+        self.assertNotIn(SENTINEL, json.dumps(chief))
+
+    def test_rejects_secret_as_plain_config(self):
+        vault = Vault({}, "test")
+        with self.assertRaises(SecretError):
+            child_env("chief", vault, {"XAI_API_KEY": "nope-not-a-real-secret"})
+
+    def test_environment_id_is_not_a_shell(self):
+        with self.assertRaises(ValueError):
+            fetch_op_secrets("env id; touch /tmp/workshop-pwn", ["XAI_API_KEY"])
+
+    def test_op_run_loads_values_without_logging_them(self):
+        secret = "wksec_from_op_run_value_12345678"
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "op"
+            binary.write_text(
+                "#!/bin/sh\n"
+                "while [ $# -gt 0 ]; do\n"
+                '  if [ "$1" = "--" ]; then shift; break; fi\n'
+                "  shift\n"
+                "done\n"
+                f"export CATALOG_API_KEY='{secret}'\n"
+                'exec "$@"\n',
+                encoding="utf-8",
+            )
+            binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
+            previous = os.environ.get("PATH", "")
+            os.environ["PATH"] = tmp + os.pathsep + previous
+            try:
+                loaded = fetch_op_secrets("workshopdemo", ["CATALOG_API_KEY", "XAI_API_KEY"])
+            finally:
+                os.environ["PATH"] = previous
+        self.assertEqual(loaded["CATALOG_API_KEY"], secret)
+        self.assertNotIn("XAI_API_KEY", loaded)
+
+    def test_op_failure_does_not_echo_stderr(self):
+        secret = "wksec_stderr_must_not_surface_123"
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "op"
+            binary.write_text(
+                "#!/bin/sh\n"
+                f"echo '{secret}' >&2\n"
+                "exit 1\n",
+                encoding="utf-8",
+            )
+            binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
+            previous = os.environ.get("PATH", "")
+            os.environ["PATH"] = tmp + os.pathsep + previous
+            try:
+                with self.assertRaises(SecretError) as caught:
+                    fetch_op_secrets("workshopdemo", ["CATALOG_API_KEY"])
+            finally:
+                os.environ["PATH"] = previous
+        self.assertNotIn(secret, str(caught.exception))
+        self.assertNotIn("wksec_", str(caught.exception))
+
+
+class LeakTests(unittest.TestCase):
+    def test_counts_a_planted_value_and_a_clean_output(self):
+        value = "wksec_planted_value_123456"
+        leaks = find_leaks([("builder", f"oops {value}")], {"XAI_API_KEY": value})
+        self.assertEqual(len(leaks), 1)
+        self.assertEqual(leaks[0]["name"], "XAI_API_KEY")
+        self.assertEqual(leaks[0]["agents"], ["builder"])
+        self.assertEqual(leak_line(1), "secrets leaked: 1")
+        self.assertEqual(find_leaks([("builder", "clean log")], {"XAI_API_KEY": value}), [])
+        self.assertEqual(leak_line(0), "secrets leaked: 0")
+
+    def test_short_values_are_not_scanned(self):
+        self.assertEqual(find_leaks([("ops", "short")], {"ORDER_WEBHOOK_SECRET": "short"}), [])
+
+
+class StoreTests(unittest.TestCase):
+    def test_catalog_text_is_escaped(self):
+        page = render_index(
+            "ab" * 16,
+            "Headline",
+            "Subhead",
+            [
+                {
+                    "id": "4",
+                    "title": "<script>alert(1)</script>",
+                    "category": "men's clothing",
+                    "blurb": "a&b",
+                    "final_price": 5,
+                    "list_price": 9,
+                    "image": "javascript:alert(1)",
+                }
+            ],
+        )
+        self.assertNotIn("<script>alert", page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertIn("a&amp;b", page)
+        self.assertNotIn("javascript:alert", page)
+
+    def test_shopify_domain_is_allowlisted(self):
+        url = shopify_products_url("demo-shop.myshopify.com")
+        self.assertEqual(url, "https://demo-shop.myshopify.com/admin/api/2024-10/products.json?limit=50")
+        for bad in ("https://evil.com", "demo-shop.myshopify.com.evil.com", "shop.example.com"):
+            with self.assertRaises(CatalogError):
+                shopify_products_url(bad)
+        products = normalize_shopify_payload(
+            {
+                "products": [
+                    {
+                        "id": 5,
+                        "title": "Wool coat",
+                        "body_html": "<script>alert(1)</script> Warm wool",
+                        "product_type": "Coats",
+                        "image": {"src": "https://cdn.shopify.com/coat.jpg"},
+                        "variants": [{"price": "40.00"}],
+                    }
+                ]
+            }
+        )
+        self.assertEqual(products[0]["title"], "Wool coat")
+        self.assertNotIn("<script>", products[0]["description"])
+        self.assertIn("Warm wool", products[0]["description"])
+
+
+class DeskFlowTests(unittest.TestCase):
+    def _run(self, brief: str, **kwargs):
+        tmp = tempfile.mkdtemp(prefix="workshop-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        return execute(brief, "demo", catalog_source="fixture", runs_dir=Path(tmp), **kwargs)
+
+    def test_gamer_brief_end_to_end(self):
+        result = self._run("holiday gifts for gamers under $50")
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(result["leak"]["secrets_leaked"], 0)
+        self.assertEqual(result["leak_line"], "secrets leaked: 0")
+        self.assertEqual(result["secret_source"], "demo-sentinels")
+        self.assertTrue(result["accepted"])
+        self.assertTrue(any(item["id"] == "12" and item["action"] == "exclude" for item in result["conflicts"]))
+        self.assertTrue(any(item["action"] == "hold_floor" for item in result["accepted"]))
+        self.assertTrue(any(item["action"] == "accept" for item in result["accepted"]))
+        self.assertIn("adjacent", result["note"])
+        rows = {row["agent"]: row for row in result["matrix"]}
+        self.assertEqual(rows["chief"]["seen"], [])
+        self.assertEqual(rows["builder"]["seen"], [])
+        self.assertEqual(rows["model-gateway"]["seen"], ["XAI_API_KEY"])
+        self.assertEqual(rows["demand"]["seen"], ["MARKET_DATA_API_KEY"])
+        self.assertEqual(rows["pricing"]["seen"], ["COMPETITOR_API_KEY"])
+        self.assertEqual(rows["ops"]["seen"], ["ORDER_WEBHOOK_SECRET"])
+        self.assertIn("CATALOG_API_KEY", rows["sourcing"]["seen"])
+        self.assertNotIn("XAI_API_KEY", rows["sourcing"]["seen"])
+        self.assertNotIn("COMPETITOR_API_KEY", rows["demand"]["seen"])
+        store = Path(result["store_dir"])
+        index = (store / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("wksec_", index)
+        self.assertNotIn("WD 4TB Gaming Drive", index)
+        self.assertIn("adjacent", index)
+        self.assertTrue((store / "cart.html").is_file())
+        self.assertTrue((store / "orders.html").is_file())
+        self.assertIn("WO-1001", (store / "orders.html").read_text(encoding="utf-8"))
+        self.assertFalse((store / "products" / "p-12.html").exists())
+        report = (store.parent / "report.json").read_text(encoding="utf-8")
+        self.assertNotIn("wksec_", report)
+        self.assertIn("secrets leaked: 0", report)
+        for path in store.rglob("*"):
+            if path.is_file():
+                self.assertNotIn("wksec_", path.read_text(encoding="utf-8", errors="replace"))
+
+    def test_jacket_brief_keeps_the_cotton_jacket(self):
+        result = self._run("winter jackets under $60")
+        accepted = {item["id"]: item for item in result["accepted"]}
+        self.assertIn("3", accepted)
+        self.assertLessEqual(accepted["3"]["final_price"], 60)
+        self.assertGreaterEqual(accepted["3"]["final_price"], accepted["3"]["list_price"] * 0.5)
+        self.assertIn("match the brief", result["note"])
+        self.assertEqual(result["leak_line"], "secrets leaked: 0")
+
+
+class LiveModelTests(unittest.TestCase):
+    def test_live_call_uses_the_key_and_does_not_print_it(self):
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or "0")
+                body = self.rfile.read(length)
+                seen.append((self.headers.get("Authorization"), body))
+                content = json.dumps(
+                    {
+                        "audience": "People buying gifts for players",
+                        "summary": "Gift demand is real, and the cap is doing the filtering.",
+                        "demand_score": 77,
+                        "headline": "Gamer gifts under fifty",
+                        "subhead": "Ignored on purpose",
+                        "blurbs": {},
+                    }
+                )
+                payload = json.dumps({"choices": [{"message": {"content": content}}]}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, fmt, *args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        key = "wksec_live_model_key_123456789"
+        previous = os.environ.get("XAI_API_KEY")
+        os.environ["XAI_API_KEY"] = key
+        tmp = tempfile.mkdtemp(prefix="workshop-live-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        try:
+            demo = execute(
+                "holiday gifts for gamers under $50",
+                "demo",
+                catalog_source="fixture",
+                runs_dir=Path(tmp) / "demo",
+                llm_base_url=f"http://127.0.0.1:{port}/v1",
+            )
+            self.assertEqual(seen, [])
+            self.assertIsNone(demo["demand"]["model_note"])
+            live = execute(
+                "holiday gifts for gamers under $50",
+                "live",
+                catalog_source="fixture",
+                runs_dir=Path(tmp) / "live",
+                llm_base_url=f"http://127.0.0.1:{port}/v1",
+                llm_model="grok-4.7",
+            )
+        finally:
+            if previous is None:
+                os.environ.pop("XAI_API_KEY", None)
+            else:
+                os.environ["XAI_API_KEY"] = previous
+        self.assertEqual(len(seen), 2)
+        self.assertTrue(all(header == f"Bearer {key}" for header, _body in seen))
+        self.assertTrue(all(key.encode("utf-8") not in body for _header, body in seen))
+        self.assertEqual(live["demand"]["model_note"], "Gift demand is real, and the cap is doing the filtering.")
+        self.assertEqual(live["copy"]["headline"], "Gamer gifts under fifty")
+        self.assertNotEqual(live["copy"]["subhead"], "Ignored on purpose")
+        self.assertEqual(live["leak_line"], "secrets leaked: 0")
+        report = Path(live["store_dir"]).parent.joinpath("report.json").read_text(encoding="utf-8")
+        self.assertNotIn(key, report)
+        rows = {row["agent"]: row for row in live["matrix"]}
+        self.assertEqual(rows["model-gateway"]["seen"], ["XAI_API_KEY"])
+        self.assertNotIn("XAI_API_KEY", rows["sourcing"]["seen"])
+        self.assertEqual(rows["chief"]["seen"], [])
+
+
+class ServerTests(unittest.TestCase):
+    def test_http_demo_run_and_path_guard(self):
+        reset_desk()
+        tmp = tempfile.mkdtemp(prefix="workshop-http-")
+        previous_runs = os.environ.get("WORKSHOP_RUNS_DIR")
+        previous_source = os.environ.get("CATALOG_SOURCE")
+        os.environ["WORKSHOP_RUNS_DIR"] = tmp
+        os.environ["CATALOG_SOURCE"] = "fixture"
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/policy") as policy_req:
+                policy = json.load(policy_req)
+            names = [secret for agent in policy["agents"] for secret in agent["secrets"]]
+            self.assertIn("XAI_API_KEY", names)
+            self.assertNotIn("wksec_", json.dumps(policy))
+            self.assertFalse(policy["live_enabled"])
+            body = json.dumps({"brief": "holiday gifts for gamers under $50", "mode": "live"}).encode("utf-8")
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/runs",
+                data=body,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request) as response:
+                self.assertEqual(response.status, 202)
+                started = json.load(response)
+            self.assertEqual(len(started["id"]), 32)
+            import time
+
+            deadline = time.monotonic() + 60
+            run = None
+            while time.monotonic() < deadline:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/runs/{started['id']}") as response:
+                    run = json.load(response)
+                if run.get("status") != "running":
+                    break
+                time.sleep(0.3)
+            self.assertIsNotNone(run)
+            self.assertEqual(run["status"], "done")
+            self.assertEqual(run["mode"], "demo")
+            self.assertEqual(run["leak_line"], "secrets leaked: 0")
+            self.assertNotIn("store_dir", run)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{run['store_path']}") as response:
+                page = response.read().decode("utf-8")
+            self.assertIn("adjacent", page)
+            self.assertNotIn("wksec_", page)
+            import http.client
+
+            connection = http.client.HTTPConnection("127.0.0.1", port)
+            connection.request("GET", f"/runs/{started['id']}/store/../report.json")
+            blocked = connection.getresponse()
+            blocked_body = blocked.read()
+            self.assertEqual(blocked.status, 404)
+            self.assertNotIn(b"signoff", blocked_body)
+            empty = json.dumps({"brief": "   "}).encode("utf-8")
+            bad = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/runs",
+                data=empty,
+                headers={"Content-Type": "application/json"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(bad)
+            self.assertEqual(caught.exception.code, 400)
+        finally:
+            server.shutdown()
+            server.server_close()
+            if previous_runs is None:
+                os.environ.pop("WORKSHOP_RUNS_DIR", None)
+            else:
+                os.environ["WORKSHOP_RUNS_DIR"] = previous_runs
+            if previous_source is None:
+                os.environ.pop("CATALOG_SOURCE", None)
+            else:
+                os.environ["CATALOG_SOURCE"] = previous_source
+            reset_desk()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class PolicyPageTests(unittest.TestCase):
+    def test_desk_names_every_secret_and_the_meter(self):
+        page = (ROOT / "workshop" / "web" / "index.html").read_text(encoding="utf-8")
+        for names in POLICY.values():
+            for name in names:
+                self.assertIn(name, page)
+        self.assertIn("secrets leaked", page)
+        self.assertNotIn("wksec_", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,78 @@
+"""Shared constants. Secret names live here so the policy has one source of truth."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+__all__ = [
+    "ALL_SECRET_NAMES",
+    "COST_RATIO",
+    "DEFAULT_BRIEF",
+    "FAKESTORE_PRODUCTS_URL",
+    "MARGIN_FLOOR",
+    "POLICY",
+    "SHOPIFY_API_VERSION",
+    "project_root",
+    "runs_root",
+]
+
+# Names only. Values are never written next to these constants.
+POLICY: dict[str, tuple[str, ...]] = {
+    "chief": (),
+    "demand": ("MARKET_DATA_API_KEY",),
+    "sourcing": ("CATALOG_API_KEY", "SHOPIFY_ADMIN_TOKEN"),
+    "pricing": ("COMPETITOR_API_KEY",),
+    "builder": (),
+    "ops": ("ORDER_WEBHOOK_SECRET",),
+    "model-gateway": ("XAI_API_KEY",),
+}
+
+# Observed so a leaked service-account token is caught even though no agent receives it.
+ALL_SECRET_NAMES: tuple[str, ...] = tuple(
+    dict.fromkeys(
+        [name for names in POLICY.values() for name in names] + ["OP_SERVICE_ACCOUNT_TOKEN"]
+    )
+)
+
+COST_RATIO = 0.62
+MARGIN_FLOOR = 0.30
+
+DEFAULT_BRIEF = "holiday gifts for gamers under $50"
+FAKESTORE_PRODUCTS_URL = "https://fakestoreapi.com/products"
+SHOPIFY_API_VERSION = "2024-10"
+
+# Passed through to every specialist. Anything else in the parent environment stays there.
+SAFE_ENV_KEYS = (
+    "PATH",
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "USER",
+    "LOGNAME",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "SYSTEMROOT",
+    "COMSPEC",
+)
+
+
+def project_root() -> Path:
+    env = os.environ.get("WORKSHOP_HOME")
+    if env:
+        return Path(env).resolve()
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "pyproject.toml").exists() and (parent / "workshop").is_dir():
+            return parent
+    return Path.cwd()
+
+
+def runs_root() -> Path:
+    override = os.environ.get("WORKSHOP_RUNS_DIR")
+    if override:
+        return Path(override).resolve()
+    return project_root() / "var" / "runs"

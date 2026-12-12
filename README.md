@@ -1,3 +1,100 @@
-# New repo
+# Store Chief
 
-This repo was created by a Cursor cloud agent.
+A chief of staff for standing a catalog shop up from one line, built for the 1Password × Grok workshop track and meant to be reused on a real launch afterward.
+
+You give it a brief such as `holiday gifts for gamers under $50`. The chief delegates to demand, sourcing, and pricing, settles any fight between a competitive price and a 30% margin floor, and a builder writes a static storefront with product pages, prices, copy, and a cart. Ops adds a launch checklist and a sample order. A leak check then scans every agent output and the store files.
+
+```bash
+python3 -m workshop smoke
+# secrets leaked: 0
+```
+
+## Two-minute demo
+
+0:00 Open the desk (`python3 -m workshop serve`, then http://127.0.0.1:8765). The org chart is the team. Each card lists the secret **names** that process is allowed to see. The chief and the builder see none. The model gateway is the only card with `XAI_API_KEY`.
+
+0:25 The brief is already filled in. Press **Run the desk**. The log is the delegation: demand, catalog, pricing, then the chief.
+
+0:50 Pricing wants to win the shelf. The chief will not go under the margin floor (`floor = cost / 0.70`, cost is 62% of list).
+
+1:10 Open the WD 4TB Gaming Drive conflict. The floor is about $101 and the brief caps the rack at $50, so the drive stays off the store. The rack is the highest-rated in-budget inventory, and the store says so instead of pretending those SKUs are gaming hardware.
+
+1:30 The brass meter reads **secrets leaked: 0**. The access matrix shows the names observed in each process. Values are not printed.
+
+1:45 Open the store. Add something to the cart. The order desk has the checklist and sample order `WO-1001`.
+
+2:00 That report is the launch. The same pipeline is the CLI. `--live` swaps the fixture writer for Grok.
+
+## Run it with no keys
+
+Python 3.11 or newer. No third-party packages.
+
+```bash
+python3 -m workshop smoke
+python3 -m workshop policy
+python3 -m workshop run "winter jackets under $60"
+python3 -m workshop serve
+```
+
+`smoke` and `run` default to demo mode, which needs no network and no API key. The web desk is demo-only, so a shared URL cannot spend a model budget. Demo mode mints an in-memory sentinel for every secret name, hands each agent only its own row, and scans outputs for those sentinels.
+
+`python3 -m unittest discover -s tests` covers the desk, the margin floor, least privilege, the 1Password loader, HTML escaping, and a live model call against a local OpenAI-compatible server.
+
+## Live Grok
+
+The model client speaks the OpenAI-compatible API at `https://api.x.ai/v1`. Default model is `grok-4.7`. Override with `LLM_MODEL` and `LLM_BASE_URL` if you point it at another compatible host (`LLM_PROVIDER` is that base URL plus the model name).
+
+```bash
+op run --environment "$OP_ENVIRONMENT_ID" -- python3 -m workshop run "holiday gifts for gamers under $50" --live
+```
+
+If the call fails or the output is not usable JSON, the desk keeps the local draft and still writes the store. The key stays in the model-gateway process. It is not written to the report, the store, or the log.
+
+## 1Password
+
+Start the process under `op run` so the environment comes from 1Password and not from a file in the repo. Do not put values in a dotenv, a log, or the brief.
+
+```bash
+export OP_ENVIRONMENT_ID="<environment-id>"
+op run --environment "$OP_ENVIRONMENT_ID" -- python3 -m workshop run "holiday gifts for gamers under $50" --live
+```
+
+Provision these names in that environment:
+
+| Name | Who receives it | What it is for |
+| --- | --- | --- |
+| `XAI_API_KEY` | model gateway only | Grok at `https://api.x.ai/v1` |
+| `MARKET_DATA_API_KEY` | demand only | Reserved for a trend vendor. Presence is recorded. The value is not logged. |
+| `CATALOG_API_KEY` | sourcing only | `Authorization` header when the catalog requires one. Fake Store ignores it. |
+| `SHOPIFY_ADMIN_TOKEN` | sourcing only | Used only when `CATALOG_SOURCE=shopify` |
+| `COMPETITOR_API_KEY` | pricing only | Reserved for a price-intelligence feed. The current quote is a local model. |
+| `ORDER_WEBHOOK_SECRET` | ops only | Reserved for order webhooks. The checklist records the grant, not the value. |
+| `OP_SERVICE_ACCOUNT_TOKEN` | no agent | Optional. The broker can use it for `op run` or the SDK. It is never copied into an agent. |
+
+`OP_ENVIRONMENT_ID` is the environment id, not a secret, and it is not given to agents.
+
+The parent may hold every value, because that is how `op run` injects an environment. Each specialist is a subprocess with a fresh environment: a short baseline (`PATH`, `HOME`, locale) plus the names in its policy row. The chief, the builder, and a leak check see no vendor secrets. `python3 -m workshop policy` prints the same table.
+
+If a name is missing from the parent environment and `OP_ENVIRONMENT_ID` is set, the broker runs `op run --environment <id> -- python -c …` and reads the JSON in memory. Stderr from `op` is discarded so a failure cannot echo a value. An optional SDK path resolves `OP_REF_<NAME>=op://<vault>/<item>/<field>` when the `onepassword-sdk` package is installed. The supported path on stage is `op run`.
+
+The scanner reports `secrets leaked: 0` or the count, plus the secret **names** and which agent output contained them. It does not repeat the values. Any hit is redacted out of the store files before the report is written.
+
+## Reusing this for a real store
+
+The catalog sits behind `workshop.catalog.load_catalog`.
+
+- `CATALOG_SOURCE=auto` tries `https://fakestoreapi.com/products` and falls back to `workshop/fixtures/products.json` if the API is unreachable. This VM's network is often refused by Fake Store; the fixture is a snapshot of that catalog.
+- `CATALOG_SOURCE=fixture` skips the network. Tests and `smoke` use it.
+- `CATALOG_SOURCE=shopify` with `SHOPIFY_STORE_DOMAIN=your-store.myshopify.com` calls the Admin API (`2024-10`) using `SHOPIFY_ADMIN_TOKEN`. The domain has to be a `*.myshopify.com` host. The token is sent as a header and never logged.
+
+To take it to a real launch:
+
+1. Put `SHOPIFY_ADMIN_TOKEN` in the sourcing environment only, and set `CATALOG_SOURCE=shopify`.
+2. Replace `pricing.quote` with a live competitor feed. Leave `pricing.decide` where it is, so a model or a feed cannot price under the margin floor.
+3. Keep the static store as the draft, then point checkout at Shopify. The cart already says it stays in the browser until that connection exists.
+4. Add a specialist by adding a row to `POLICY` in `workshop/config.py`. Do not hand it `XAI_API_KEY`. Call the model through the gateway.
+5. Keep launching the process with `op run --environment`, so values never land in the repo.
+
+The generated shop is plain HTML, CSS, and one cart script under the run directory (`var/runs/<id>/store`). Any static host can serve that folder on its own.
+
+`python3 -m workshop build` writes `dist/` with the desk UI and a saved demo store for a static preview. The interactive desk is the Python server.

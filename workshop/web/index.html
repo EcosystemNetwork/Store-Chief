@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Store Chief</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%231c1712' width='32' height='32' rx='6'/%3E%3Cpath d='M8 22V10h4.2c2.7 0 4.3 1.4 4.3 3.6 0 2.3-1.6 3.7-4.3 3.7H11.2V22H8zm3.2-7.2h.8c1.2 0 1.8-.6 1.8-1.6s-.6-1.5-1.8-1.5h-.8v3.1zM18 22l3.2-12H25l3.2 12h-3.3l-.5-2.1h-3.6L20.3 22H18zm3.4-4.6h2.5L22.6 13l-1.2 4.4z' fill='%23f3eadc'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Santa's Chief of Staff</p>
+      <h1>Store Chief</h1>
+    </div>
+    <div class="meter" id="meter" aria-live="polite">
+      <span>Leak check</span>
+      <strong id="leak-count">—</strong>
+      <em id="leak-line">secrets leaked: —</em>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <form id="brief-form">
+        <label for="brief">One-line brief</label>
+        <textarea id="brief" name="brief" maxlength="240" required>holiday gifts for gamers under $50</textarea>
+        <button type="submit" id="run-button">Run the desk</button>
+      </form>
+      <div class="presets">
+        <button type="button" data-preset="holiday gifts for gamers under $50">Gamers under $50</button>
+        <button type="button" data-preset="winter jackets under $60">Winter jackets under $60</button>
+      </div>
+      <p class="aside-note" id="mode-note">Demo mode uses fixtures. Secret values stay in memory and are never printed. The meter scans every agent output.</p>
+      <p class="error" id="form-error" hidden></p>
+    </aside>
+
+    <main>
+      <section>
+        <div class="section-label">Who sees which secret name</div>
+        <div class="org" id="org">
+          <article class="seat chief" data-agent="chief">
+            <header><h2>Chief of Staff</h2><span class="state">Idle</span></header>
+            <p>Plans the work, settles price against margin, and signs the launch.</p>
+            <div class="chips"><span class="chip none">no secrets</span></div>
+          </article>
+          <article class="seat" data-agent="demand">
+            <header><h2>Demand</h2><span class="state">Idle</span></header>
+            <p>Turns the brief into an audience, a price cap, and a demand score.</p>
+            <div class="chips"><span class="chip">MARKET_DATA_API_KEY</span></div>
+          </article>
+          <article class="seat" data-agent="sourcing">
+            <header><h2>Sourcing</h2><span class="state">Idle</span></header>
+            <p>Pulls products through the catalog adapter.</p>
+            <div class="chips"><span class="chip">CATALOG_API_KEY</span><span class="chip">SHOPIFY_ADMIN_TOKEN</span></div>
+          </article>
+          <article class="seat" data-agent="pricing">
+            <header><h2>Pricing</h2><span class="state">Idle</span></header>
+            <p>Quotes competitor prices. It does not set the final price.</p>
+            <div class="chips"><span class="chip">COMPETITOR_API_KEY</span></div>
+          </article>
+          <article class="seat" data-agent="builder">
+            <header><h2>Builder</h2><span class="state">Idle</span></header>
+            <p>Writes the static storefront, including the cart.</p>
+            <div class="chips"><span class="chip none">no secrets</span></div>
+          </article>
+          <article class="seat" data-agent="ops">
+            <header><h2>Ops</h2><span class="state">Idle</span></header>
+            <p>Writes the launch checklist and a sample order.</p>
+            <div class="chips"><span class="chip">ORDER_WEBHOOK_SECRET</span></div>
+          </article>
+          <article class="seat gateway" data-agent="model-gateway">
+            <header><h2>Model gateway</h2><span class="state">Idle</span></header>
+            <p>The only process allowed to call Grok. Demo mode never places the call.</p>
+            <div class="chips"><span class="chip">XAI_API_KEY</span></div>
+          </article>
+        </div>
+      </section>
+
+      <blockquote id="signoff" hidden></blockquote>
+
+      <section class="split">
+        <div>
+          <div class="section-label">Delegation</div>
+          <ol class="log" id="log" aria-live="polite"></ol>
+        </div>
+        <div>
+          <div class="section-label">Research</div>
+          <div class="panel" id="research">
+            <p class="muted">Run a brief to read the niche, the catalog, and the margin decisions.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-label">Price versus margin</div>
+        <div class="conflicts" id="conflicts"></div>
+      </section>
+
+      <section class="split">
+        <div>
+          <div class="section-label">Access matrix</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Agent</th><th>Policy</th><th>Observed in that process</th></tr>
+              </thead>
+              <tbody id="matrix"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">Launch checklist</div>
+          <ul class="checks" id="checks"></ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-label row">
+          <span>Generated store</span>
+          <a id="store-link" href="#" target="_blank" rel="noopener" hidden>Open store</a>
+        </div>
+        <div class="frame-wrap" id="frame-wrap">
+          <p class="muted" id="frame-empty">The storefront shows up here after the builder finishes.</p>
+          <iframe id="store-frame" title="Generated store" hidden></iframe>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="assets/app.js"></script>
+</body>
+</html>

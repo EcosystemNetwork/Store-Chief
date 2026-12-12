@@ -1,0 +1,15 @@
+[project]
+name = "store-chief"
+version = "0.1.0"
+description = "A chief of staff that turns a one-line merchandising brief into a catalog storefront."
+requires-python = ">=3.11"
+readme = "README.md"
+
+[project.scripts]
+store-chief = "workshop.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["workshop*"]
+
+[tool.setuptools.package-data]
+workshop = ["fixtures/*.json", "web/*", "templates/*"]

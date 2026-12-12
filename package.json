@@ -1,0 +1,8 @@
+{
+  "name": "store-chief",
+  "private": true,
+  "scripts": {
+    "build": "python3 -m workshop build",
+    "start": "python3 -m workshop serve"
+  }
+}
