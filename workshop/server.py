@@ -592,6 +592,8 @@ class DeskHandler(BaseHTTPRequestHandler):
             params[unquote(key)] = unquote(value)
         since = params.get("since") or None
         until = params.get("until") or None
+        mode = "sample" if params.get("mode") == "sample" else "real"
+        include_personal = params.get("include_personal") == "1"
         if since and (len(since) != 10 or since[4] != "-" or since[7] != "-"):
             self._json(400, {"error": "since must be YYYY-MM-DD"})
             return
@@ -602,10 +604,10 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._json(200, {"workspace_id": "loar", "brands": list_brands()})
             return
         if path == "/api/brands/compare":
-            raw = params.get("ids") or "loar,sample-press"
+            raw = params.get("ids") or ("loar,sample-press" if mode == "sample" else "loar")
             ids = [item for item in raw.split(",") if item][:8]
             try:
-                self._json(200, compare_brands(brand_ids=ids, since=since, until=until))
+                self._json(200, compare_brands(brand_ids=ids, since=since, until=until, mode=mode, include_personal=include_personal))
             except KeyError:
                 self._json(404, {"error": "Unknown brand"})
             return
@@ -614,7 +616,7 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Unknown brand"})
             return
         try:
-            self._json(200, brand_dashboard(brand_id=brand_id, since=since, until=until))
+            self._json(200, brand_dashboard(brand_id=brand_id, since=since, until=until, mode=mode, include_personal=include_personal))
         except KeyError:
             self._json(404, {"error": "Unknown brand"})
 

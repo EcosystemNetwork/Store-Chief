@@ -260,7 +260,11 @@ def _range_insight(units: list[dict], brand: dict) -> dict:
     }
 
 
-def brand_dashboard(path=None, brand_id: str = "loar", workspace_id: str = "loar", since: str | None = None, until: str | None = None) -> dict:
+def brand_dashboard(path=None, brand_id: str = "loar", workspace_id: str = "loar", since: str | None = None, until: str | None = None, mode: str = "real", include_personal: bool = False) -> dict:
+    if mode != "sample" and brand_id == "loar":
+        from workshop.realdata import real_dashboard
+
+        return real_dashboard(path, workspace_id, brand_id, include_personal, since, until)
     brand = _brand(brand_id, workspace_id)
     units = _units(path, workspace_id, brand_id, since, until)
     unit_ids = {unit["id"] for unit in units}
@@ -289,6 +293,7 @@ def brand_dashboard(path=None, brand_id: str = "loar", workspace_id: str = "loar
         "brand": brand,
         "since": since,
         "until": until,
+        "mode": "sample",
         "sample": True,
         "totals": {
             "revenue": revenue,
@@ -314,11 +319,34 @@ def brand_dashboard(path=None, brand_id: str = "loar", workspace_id: str = "loar
     }
 
 
-def compare_brands(path=None, brand_ids: list[str] | None = None, workspace_id: str = "loar", since: str | None = None, until: str | None = None) -> dict:
+def compare_brands(path=None, brand_ids: list[str] | None = None, workspace_id: str = "loar", since: str | None = None, until: str | None = None, mode: str = "sample", include_personal: bool = False) -> dict:
+    if mode == "real":
+        from workshop.realdata import real_dashboard
+
+        board = real_dashboard(path, workspace_id, "loar", include_personal, since, until)
+        totals = board["totals"]
+        return {
+            "mode": "real",
+            "workspace_id": workspace_id,
+            "brands": [
+                {
+                    "id": "loar",
+                    "name": "LOAR",
+                    "revenue": totals["revenue"],
+                    "profit": totals["profit"],
+                    "audience": totals["audience"],
+                    "views": totals["views"],
+                    "engagement": totals["engagement"],
+                    "orders": totals["orders"],
+                }
+            ],
+            "line": "LOAR is the only brand with a real snapshot. Sample Press stays in sample data.",
+            "sample": False,
+        }
     ids = brand_ids or [brand["id"] for brand in list_brands(workspace_id)]
     columns = []
     for brand_id in ids:
-        board = brand_dashboard(path, brand_id, workspace_id, since, until)
+        board = brand_dashboard(path, brand_id, workspace_id, since, until, mode="sample")
         columns.append(
             {
                 "id": board["brand"]["id"],

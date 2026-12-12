@@ -48,6 +48,12 @@
           <span class="muted">Workspace, then brand, then each shop and channel.</span>
         </div>
         <form id="range-form" class="filters">
+          <label for="data-mode">Data</label>
+          <select id="data-mode" aria-label="Data">
+            <option value="real" selected>Real</option>
+            <option value="sample">Sample</option>
+          </select>
+          <label><input id="include-personal" type="checkbox"> Include owner accounts in the total</label>
           <label for="range-since">From</label>
           <input id="range-since" type="date" value="2026-12-01" aria-label="From">
           <label for="range-until">To</label>

@@ -672,8 +672,17 @@ def tool_get_brand_dashboard(arguments: dict) -> dict:
     brand_id = _clip(arguments.get("brand_id") or "loar", 40)
     since = _day(arguments.get("since"), "since")
     until = _day(arguments.get("until"), "until")
+    mode = "sample" if arguments.get("mode") == "sample" else "real"
+    include_personal = arguments.get("include_personal") is True
     try:
-        return brand_dashboard(brand_id=brand_id, workspace_id=workspace_id, since=since, until=until)
+        return brand_dashboard(
+            brand_id=brand_id,
+            workspace_id=workspace_id,
+            since=since,
+            until=until,
+            mode=mode,
+            include_personal=include_personal,
+        )
     except KeyError as exc:
         raise ToolError("Unknown brand") from exc
 

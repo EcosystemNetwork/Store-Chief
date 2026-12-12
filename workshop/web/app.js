@@ -411,6 +411,7 @@
   }
 
   async function loadBrief() {
+    if (dataMode() === "real") return;
     try {
       const response = await fetch("/api/brief");
       if (response.ok) renderBrief(await response.json());
@@ -739,6 +740,10 @@
       node.textContent = "No daily rows yet.";
       return;
     }
+    if (keys.indexOf("income") >= 0 && rows.every((row) => row.income == null && row.profit == null)) {
+      node.textContent = "Revenue was not published for this range.";
+      return;
+    }
     const width = 520;
     const height = 180;
     const values = rows.flatMap((row) => keys.map((key) => row[key] || 0));
@@ -786,7 +791,11 @@
       const tr = document.createElement("tr");
       tr.tabIndex = 0;
       if (unit.id === selectedUnit) tr.classList.add("is-selected");
-      [unit.name, unit.kind, money(unit.revenue != null ? unit.revenue : unit.income), money(unit.costs), money(unit.profit), marginText(unit.margin), unit.audience_growth == null ? "—" : String(unit.audience_growth), unit.source].forEach((text) => {
+      const audienceCell = unit.audience && unit.audience.available === false ? "Not available" : (unit.audience && unit.audience.available ? String(unit.audience.value) : (unit.audience_growth == null ? "—" : String(unit.audience_growth)));
+      const label = unit.personal ? unit.name + " · owner" : unit.name;
+      const profitCell = unit.profit == null && dataMode() === "real" ? "Not available" : metricText(unit.profit, "money");
+      const revenueCell = metricText(unit.revenue != null ? unit.revenue : unit.income, "money");
+      [label, unit.kind, revenueCell === "" ? "Not available" : revenueCell, unit.costs == null && dataMode() === "real" ? "Not available" : metricText(unit.costs, "money"), profitCell, dataMode() === "real" ? "Not available" : metricText(unit.margin, "margin"), audienceCell, unit.status || unit.source].forEach((text) => {
         tr.append(el("td", null, text));
       });
       tr.addEventListener("click", () => openUnit(unit.id));
@@ -797,7 +806,29 @@
     });
   }
 
+  function renderRealDetail(unit) {
+    const node = document.querySelector("#unit-detail");
+    if (!node || !unit) return;
+    node.hidden = false;
+    node.replaceChildren();
+    node.append(el("h3", null, unit.name + (unit.personal ? " · owner/personal" : "")));
+    node.append(el("p", null, unit.status || ""));
+    [["Audience", unit.audience], ["Views", unit.views], ["Engagement", unit.engagement], ["Revenue", unit.revenue], ["Orders", unit.orders]].forEach((pair) => {
+      const metric = pair[1] || {};
+      node.append(el("p", null, pair[0] + ": " + (metric.available ? String(metric.value) : "Not available")));
+      if (!metric.available) node.append(el("p", "muted", (metric.reason || "") + (metric.hint ? " " + metric.hint : "")));
+    });
+    if (unit.needs_login) node.append(el("p", "muted", "Needs a key or a login: " + unit.needs_login));
+    node.scrollIntoView({block: "nearest"});
+  }
+
   async function openUnit(unitId) {
+    if (dataMode() === "real") {
+      selectedUnit = unitId;
+      renderUnits();
+      renderRealDetail(unitBoard.find((item) => item.id === unitId));
+      return;
+    }
     const response = await fetch("/api/units/" + encodeURIComponent(unitId) + rangeQuery());
     if (!response.ok) return;
     const payload = await response.json();
@@ -822,14 +853,33 @@
     node.scrollIntoView({block: "nearest"});
   }
 
+  function dataMode() {
+    const mode = document.querySelector("#data-mode");
+    return mode && mode.value === "sample" ? "sample" : "real";
+  }
+
+  function metricText(metric, kind) {
+    if (metric && typeof metric === "object" && Object.prototype.hasOwnProperty.call(metric, "available")) {
+      if (!metric.available) return "Not available";
+      if (kind === "money") return money(metric.value);
+      if (kind === "margin") return marginText(metric.value);
+      return String(metric.value);
+    }
+    if (kind === "money") return money(metric);
+    if (kind === "margin") return marginText(metric);
+    return metric == null ? "—" : String(metric);
+  }
+
   function rangeQuery() {
     const since = document.querySelector("#range-since");
     const until = document.querySelector("#range-until");
+    const personal = document.querySelector("#include-personal");
     const params = new URLSearchParams();
+    params.set("mode", dataMode());
+    if (personal && personal.checked) params.set("include_personal", "1");
     if (since && since.value) params.set("since", since.value);
     if (until && until.value) params.set("until", until.value);
-    const text = params.toString();
-    return text ? "?" + text : "";
+    return "?" + params.toString();
   }
 
   function renderBreakdown(payload) {
@@ -839,8 +889,8 @@
     [["Audience", "audience"], ["Engagement", "engagement"], ["Revenue", "revenue"]].forEach((pair) => {
       node.append(el("h3", null, pair[0]));
       (payload.sources[pair[1]] || []).slice(0, 4).forEach((row) => {
-        const shown = pair[1] === "revenue" ? money(row.value) : String(row.value);
-        node.append(el("p", null, row.name + " " + shown + " · " + row.source));
+        const shown = row.available === false ? "Not available" : (pair[1] === "revenue" ? money(row.value) : String(row.value));
+        node.append(el("p", null, row.name + " " + shown + " · " + (row.available === false ? "not available" : row.source)));
       });
     });
   }
@@ -858,19 +908,21 @@
       const kpi = document.querySelector("#kpi");
       if (kpi) {
         kpi.replaceChildren();
+        const kinds = {Revenue: "money", Profit: "money", Margin: "margin"};
         [
-          ["Revenue", money(totals.revenue)],
-          ["Profit", money(totals.profit)],
-          ["Margin", marginText(totals.margin)],
-          ["Audience", String(totals.audience || 0)],
-          ["Growth", String(totals.audience_growth || 0)],
-          ["Views", String(totals.views || 0)],
-          ["Engagement", String(totals.engagement || 0)],
-          ["Orders", String(totals.orders || 0)]
+          ["Revenue", totals.revenue],
+          ["Profit", totals.profit],
+          ["Margin", totals.margin],
+          ["Audience", totals.audience],
+          ["Growth", totals.audience_growth],
+          ["Views", totals.views],
+          ["Engagement", totals.engagement],
+          ["Orders", totals.orders]
         ].forEach((pair) => {
           const card = el("div");
           card.append(el("span", null, pair[0]));
-          card.append(el("strong", null, pair[1]));
+          const shown = metricText(pair[1], kinds[pair[0]] || "count");
+          card.append(el("strong", shown === "Not available" ? "unavailable" : null, shown));
           kpi.append(card);
         });
       }
@@ -881,7 +933,7 @@
         compareNode.replaceChildren();
         compareNode.append(el("p", null, comparison.line || ""));
         (comparison.brands || []).forEach((brand) => {
-          compareNode.append(el("p", null, brand.name + " · revenue " + money(brand.revenue) + " · profit " + money(brand.profit) + " · audience " + brand.audience));
+          compareNode.append(el("p", null, brand.name + " · revenue " + metricText(brand.revenue, "money") + " · profit " + metricText(brand.profit, "money") + " · audience " + metricText(brand.audience, "count")));
         });
       }
       const insight = document.querySelector("#unit-insight");
@@ -892,14 +944,17 @@
       if (products) {
         products.replaceChildren();
         (payload.top_products || []).forEach((item) => {
-          products.append(el("p", null, item.name + " · " + money(item.revenue) + " · " + item.orders + " orders"));
+          const productLine = item.listings != null ? item.name + " · " + item.listings + " listings · " + item.status : item.name + " · " + money(item.revenue) + " · " + item.orders + " orders";
+          products.append(el("p", null, productLine));
         });
       }
       const top = document.querySelector("#chart-content");
       if (top) {
         top.replaceChildren();
         (payload.top_content || []).forEach((item) => {
-          top.append(el("p", null, item.title + " · " + money(item.sales || 0) + " · " + (item.views || 0) + " views"));
+          const views = item.views == null ? "views not available" : item.views + " views";
+          const sales = item.sales == null ? "" : " · " + money(item.sales);
+          top.append(el("p", null, item.title + sales + " · " + views));
         });
       }
       const timeline = document.querySelector("#brand-timeline");
@@ -914,6 +969,15 @@
       }
       unitBoard = payload.units || [];
       renderUnits();
+      const brief = document.querySelector("#daily-brief");
+      if (brief && dataMode() === "real") {
+        brief.replaceChildren();
+        brief.append(el("h3", null, "Public snapshot"));
+        brief.append(el("p", null, (payload.insight && payload.insight.line) || ""));
+        brief.append(el("p", "muted", "Practice checkout, sales, and the sample profit and loss stay on the Sample switch."));
+      } else {
+        loadBrief();
+      }
     } catch (error) {
       /* The dashboard needs the desk server. */
     }
