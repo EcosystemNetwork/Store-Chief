@@ -32,9 +32,16 @@ GMAIL_LIST = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
 
 # How each store's sales are observed. Listings may differ. See module doc.
 PLATFORM_SOURCE = {
+    "shopify": "api",
+    "amazon": "api",
+    "woocommerce": "api",
     "etsy": "api",
     "ebay": "api",
+    "tiktok-shop": "api",
     "gumroad": "api",
+    "stripe": "api",
+    "paypal": "api",
+    "square": "api",
     "patreon": "api",
     "cults3d": "api",
     "myminifactory": "email",
@@ -47,12 +54,43 @@ PLATFORM_SOURCE = {
     "fab": "email",
     "cgtrader": "email",
     "renderhub": "manual",
-    "shopify": "manual",
+    "meta-ads": "manual",
+    "google-ads": "manual",
+    "tiktok-ads": "manual",
     "store-chief": "native",
     "turbosquid": "manual",
     "daz": "manual",
     "makerworld": "manual",
 }
+
+# Honest connect cards. Keys are names only. The ledger never stores the value.
+PLATFORMS = (
+    {"id": "shopify", "name": "Shopify", "source": "api", "environment": "listings", "secret": "SHOPIFY_ADMIN_TOKEN", "steps": "Create a custom app on the shop. Put the Admin API token in the listings environment as SHOPIFY_ADMIN_TOKEN. Also set SHOPIFY_STORE_DOMAIN."},
+    {"id": "amazon", "name": "Amazon Seller Central", "source": "api", "environment": "listings", "secret": "AMAZON_REFRESH_TOKEN", "steps": "Register an SP-API app (Login with Amazon). The refresh token is AMAZON_REFRESH_TOKEN in listings. Orders and finances are read by the tracker with the same seller authorization."},
+    {"id": "woocommerce", "name": "WooCommerce", "source": "api", "environment": "listings", "secret": "WOOCOMMERCE_CONSUMER_SECRET", "steps": "Create a REST API key on the store. Consumer key and secret go in listings. The site URL is WOOCOMMERCE_SITE_URL and is not a secret."},
+    {"id": "etsy", "name": "Etsy", "source": "api", "environment": "listings", "secret": "ETSY_ACCESS_TOKEN", "steps": "Etsy Open API v3. Keystring and listing token in listings. A receipt-read token in tracker as ETSY_READONLY_ACCESS_TOKEN."},
+    {"id": "ebay", "name": "eBay", "source": "api", "environment": "listings", "secret": "EBAY_CLIENT_SECRET", "steps": "eBay Sell APIs. App id and cert id in listings. A fulfillment and finances read token in tracker."},
+    {"id": "tiktok-shop", "name": "TikTok Shop", "source": "api", "environment": "listings", "secret": "TIKTOK_SHOP_ACCESS_TOKEN", "steps": "TikTok Shop Open API partner app. Access token in listings. Order read stays in the tracker environment when you split the scopes."},
+    {"id": "gumroad", "name": "Gumroad", "source": "api", "environment": "listings", "secret": "GUMROAD_ACCESS_TOKEN", "steps": "Gumroad API token. Listings token in listings. Sales token in tracker."},
+    {"id": "stripe", "name": "Stripe", "source": "api", "environment": "payments", "secret": "STRIPE_SECRET_KEY", "steps": "Test-mode secret key and webhook secret stay on the payments agent only."},
+    {"id": "paypal", "name": "PayPal", "source": "api", "environment": "tracker", "secret": "PAYPAL_CLIENT_SECRET", "steps": "PayPal REST app. Client id and secret in the tracker environment for transaction search."},
+    {"id": "square", "name": "Square", "source": "api", "environment": "tracker", "secret": "SQUARE_ACCESS_TOKEN", "steps": "Square application access token in the tracker environment. Use the sandbox token for a demo."},
+    {"id": "kofi", "name": "Ko-fi", "source": "webhook", "environment": "tracker", "secret": "KOFI_VERIFICATION_TOKEN", "steps": "Ko-fi has no REST API. Copy the verification token into the tracker environment and point the webhook at /api/kofi."},
+    {"id": "patreon", "name": "Patreon", "source": "api", "environment": "tracker", "secret": "PATREON_ACCESS_TOKEN", "steps": "Patreon API v2 client. Campaigns and members scopes. Tokens stay in the tracker environment."},
+    {"id": "cults3d", "name": "Cults3D", "source": "api", "environment": "listings", "secret": "CULTS3D_API_KEY", "steps": "Create a Cults API key. GraphQL is https://cults3d.com/graphql. The key is in listings."},
+    {"id": "myminifactory", "name": "MyMiniFactory", "source": "email", "environment": "listings", "secret": "MYMINIFACTORY_ACCESS_TOKEN", "steps": "API v2 covers objects and uploads only. Sales and payouts arrive by email. The OAuth token is in listings."},
+    {"id": "printables", "name": "Printables", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "No seller sales API. Connect read-only Gmail in the tracker environment."},
+    {"id": "thangs", "name": "Thangs", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "No seller sales API. Sale mail is parsed from Gmail."},
+    {"id": "mercari", "name": "Mercari", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "No official seller API for this desk. Sold mail is parsed from Gmail."},
+    {"id": "unity", "name": "Unity Asset Store", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "Publisher payout mail is parsed. There is no sales API wired here."},
+    {"id": "creative-market", "name": "Creative Market", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "No public sales API. Use sale mail or a CSV export."},
+    {"id": "fab", "name": "Fab", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "No seller sales API is wired. Use email or CSV."},
+    {"id": "cgtrader", "name": "CGTrader", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "The CGTrader REST API uploads models and lists purchases the user made. Seller earnings come from email."},
+    {"id": "renderhub", "name": "RenderHub", "source": "manual", "environment": "tracker", "secret": "", "steps": "No connector. Enter payouts by hand or import a CSV."},
+    {"id": "meta-ads", "name": "Meta ads", "source": "manual", "environment": "tracker", "secret": "", "steps": "Future connector. Enter ad spend by hand for now. Do not put an ads token in the ledger."},
+    {"id": "google-ads", "name": "Google ads", "source": "manual", "environment": "tracker", "secret": "", "steps": "Future connector. Enter ad spend by hand for now."},
+    {"id": "tiktok-ads", "name": "TikTok ads", "source": "manual", "environment": "tracker", "secret": "", "steps": "Future connector. Enter ad spend by hand for now. TikTok Shop orders are a separate API."},
+)
 
 _AMOUNT = re.compile(r"\$\s*(\d+\.\d{2})")
 _MAIL_RULES = (

@@ -433,7 +433,7 @@
     const totals = document.querySelector("#ledger-totals");
     if (totals && summary) {
       totals.replaceChildren();
-      [["Sales", summary.sales], ["Fees", summary.fees], ["Refunds", summary.refunds], ["Payouts", summary.payouts], ["Net", summary.net]].forEach((pair) => {
+      [["Sales", summary.sales], ["Fees", summary.fees], ["Goods", summary.cogs], ["Ads", summary.ads], ["Profit", summary.profit]].forEach((pair) => {
         const cell = el("div");
         cell.append(el("span", null, pair[0]));
         cell.append(el("strong", null, money(pair[1] || 0)));
@@ -449,6 +449,15 @@
           tr.append(el("td", null, String(text)));
         });
         body.append(tr);
+      });
+    }
+    const health = document.querySelector("#health");
+    if (health && summary) {
+      health.replaceChildren();
+      const alerts = summary.health || [];
+      if (!alerts.length) health.append(el("p", null, "No listing alerts."));
+      alerts.forEach((item) => {
+        health.append(el("p", null, item.title + " · " + (item.problems || []).join(", ") + (item.stock == null ? "" : " · stock " + item.stock)));
       });
     }
     const storeSelect = document.querySelector("#filter-store");
@@ -473,12 +482,21 @@
     });
   }
 
+  let workspaceId = "loar";
+
+  function markWorkspace() {
+    document.querySelectorAll("[data-workspace]").forEach((button) => {
+      button.classList.toggle("is-selected", button.getAttribute("data-workspace") === workspaceId);
+    });
+  }
+
   async function loadLedger() {
     const store = document.querySelector("#filter-store");
     const kind = document.querySelector("#filter-type");
     const since = document.querySelector("#filter-since");
     const until = document.querySelector("#filter-until");
     const params = new URLSearchParams();
+    params.set("workspace", workspaceId);
     if (store && store.value) params.set("store", store.value);
     if (kind && kind.value) params.set("type", kind.value);
     if (since && since.value) params.set("since", since.value);
@@ -488,11 +506,97 @@
       const summaryResponse = await fetch("/api/ledger/summary" + suffix);
       const eventsResponse = await fetch("/api/ledger" + suffix);
       if (summaryResponse.ok && eventsResponse.ok) {
-        renderLedger(await summaryResponse.json(), (await eventsResponse.json()).events);
+        const eventsPayload = await eventsResponse.json();
+        renderLedger(await summaryResponse.json(), eventsPayload.events);
+        const inbox = document.querySelector("#inbox");
+        if (inbox) {
+          inbox.replaceChildren();
+          const notes = (eventsPayload.events || []).filter((event) => event.type === "message" || event.type === "review");
+          if (!notes.length) inbox.append(el("p", null, "No messages or reviews in this view."));
+          notes.forEach((event) => inbox.append(el("p", null, event.type + ": " + event.title)));
+        }
       }
     } catch (error) {
       /* The ledger needs the desk server. */
     }
+  }
+
+  document.querySelectorAll("[data-workspace]").forEach((button) => {
+    button.addEventListener("click", () => {
+      workspaceId = button.getAttribute("data-workspace") || "loar";
+      const store = document.querySelector("#filter-store");
+      if (store) {
+        store.value = "";
+        while (store.options.length > 1) store.remove(1);
+      }
+      markWorkspace();
+      loadLedger();
+      loadAdvisor();
+    });
+  });
+  markWorkspace();
+
+  async function loadAdvisor() {
+    try {
+      const response = await fetch("/api/advisor?workspace=" + workspaceId);
+      if (!response.ok) return;
+      const payload = await response.json();
+      const node = document.querySelector("#advisor-out");
+      if (!node) return;
+      node.replaceChildren();
+      node.append(el("h3", null, payload.headline || "Today"));
+      node.append(el("p", null, payload.summary || ""));
+      (payload.anomalies || []).forEach((line) => node.append(el("p", null, line)));
+    } catch (error) {
+      /* The advisor needs the desk server. */
+    }
+  }
+
+  const askForm = document.querySelector("#ask-form");
+  if (askForm) {
+    askForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const question = document.querySelector("#ask");
+      const response = await fetch("/api/advisor/ask", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({workspace: workspaceId, question: question ? question.value : ""})
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const node = document.querySelector("#advisor-out");
+      if (node) {
+        node.replaceChildren();
+        node.append(el("p", null, payload.answer || ""));
+        node.append(el("p", "muted", "Posted: no"));
+      }
+    });
+  }
+  const draftButton = document.querySelector("#draft-reply");
+  if (draftButton) {
+    draftButton.addEventListener("click", async () => {
+      const response = await fetch("/api/advisor/draft", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({workspace: workspaceId, kind: "reply"})
+      });
+      if (!response.ok) return;
+      const draft = await response.json();
+      const node = document.querySelector("#advisor-out");
+      if (!node) return;
+      node.replaceChildren();
+      node.append(el("p", null, draft.body || ""));
+      node.append(el("p", "muted", "Status: " + draft.status + ". Sent: no"));
+      const approveButton = el("button", "text-button", "Approve draft");
+      approveButton.type = "button";
+      approveButton.addEventListener("click", async () => {
+        const approved = await fetch("/api/advisor/drafts/" + draft.id + "/approve", {method: "POST"});
+        if (!approved.ok) return;
+        const result = await approved.json();
+        node.append(el("p", null, "Approved. Sent: " + (result.posted ? "yes" : "no")));
+      });
+      node.append(approveButton);
+    });
   }
 
   const ledgerForm = document.querySelector("#ledger-filters");
@@ -507,6 +611,7 @@
   loadBrief();
   loadOrders();
   loadLedger();
+  loadAdvisor();
   setInterval(loadOrders, 4000);
   boot();
 })();

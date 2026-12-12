@@ -87,6 +87,12 @@ If a name is missing from the parent environment and `OP_ENVIRONMENT_ID` is set,
 
 The scanner reports `secrets leaked: 0` or the count, plus the secret **names** and which agent output contained them. It does not repeat the values. Any hit is redacted out of the store files before the report is written.
 
+## Owners beyond this demo
+
+LOAR and Harbor Goods are demo workspaces on fixture data. Harbor Goods is a fictional Shopify shop, not a connected store. Each workspace is a separate slice of the ledger (`workspace_id`), which is the split a real multi-tenant app would keep.
+
+If this desk is published for owners outside the Cursor team, sign-in has to be the product's own identity, not Cursor team access and not a password typed into the app. The fit is an OAuth or magic-link login that maps the person to a workspace, with each owner's connector keys still loaded from that owner's 1Password vault. That sign-in is not built.
+
 ## SETUP: vault LOAR Stores
 
 Create the three Environments before the service account. A service account's environment access is fixed when the account is created, so an environment added later is invisible to it.

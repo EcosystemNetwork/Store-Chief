@@ -759,5 +759,52 @@ class LedgerTests(unittest.TestCase):
         self.assertNotIn("STRIPE_SECRET_KEY", tracker)
 
 
+class WorkspaceTests(unittest.TestCase):
+    def test_two_demo_owners_stay_separate_and_profit_is_not_revenue(self):
+        from workshop.advisor import answer, approve, brief, draft_for
+        from workshop.connectors import PLATFORMS
+        from workshop.ledger import ensure_sample, listing_health, summary
+
+        tmp = tempfile.mkdtemp(prefix="owners-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = Path(tmp) / "ledger.db"
+        ensure_sample(path)
+        loar = summary(path, workspace_id="loar")
+        harbor = summary(path, workspace_id="harbor")
+        self.assertGreater(loar["sales"], 0)
+        self.assertGreater(harbor["sales"], 0)
+        self.assertNotEqual(loar["sales"], harbor["sales"])
+        self.assertLess(harbor["profit"], harbor["sales"])
+        self.assertGreater(harbor["cogs"], 0)
+        self.assertGreater(harbor["ads"], 0)
+        self.assertGreater(harbor["shipping"], 0)
+        self.assertGreater(harbor["tax_set_aside"], 0)
+        health = listing_health(path, "harbor")
+        problems = {item["title"]: item["problems"] for item in health}
+        self.assertIn("low stock", problems["Harbor stoneware mug"])
+        self.assertIn("missing tags", problems["Harbor stoneware mug"])
+        self.assertIn("missing photo", problems["Harbor linen towel"])
+        self.assertIn("missing price", problems["Harbor linen towel"])
+        note = brief(path, "harbor")
+        self.assertIn("Harbor Goods", note["headline"])
+        self.assertTrue(note["anomalies"])
+        reply = answer("what is profit?", path, "harbor")
+        self.assertIn(f"{harbor['profit']:.2f}", reply["answer"])
+        self.assertFalse(reply["posted"])
+        draft = draft_for("harbor", "reply", path)
+        self.assertEqual(draft["status"], "draft")
+        self.assertFalse(draft["posted"])
+        approved = approve(draft["id"], path)
+        self.assertEqual(approved["status"], "approved")
+        self.assertFalse(approved["posted"])
+        by_source = {item["id"]: item["source"] for item in PLATFORMS}
+        self.assertEqual(by_source["shopify"], "api")
+        self.assertEqual(by_source["amazon"], "api")
+        self.assertEqual(by_source["printables"], "email")
+        self.assertEqual(by_source["kofi"], "webhook")
+        self.assertEqual(by_source["meta-ads"], "manual")
+        self.assertEqual(by_source["cgtrader"], "email")
+
+
 if __name__ == "__main__":
     unittest.main()

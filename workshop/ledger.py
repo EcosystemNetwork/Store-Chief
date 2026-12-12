@@ -23,6 +23,7 @@ TYPES = (
     "review",
     "blocker",
     "todo",
+    "ad",
 )
 MONEY_IN = ("sale", "tip", "membership")
 SOURCES = ("api", "webhook", "email", "csv", "manual", "native", "fixture")
@@ -61,6 +62,40 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(events)")}
+    for name, ddl in (
+        ("workspace_id", "TEXT NOT NULL DEFAULT 'loar'"),
+        ("cogs", "REAL"),
+        ("shipping_cost", "REAL"),
+        ("ad_spend", "REAL"),
+        ("tax_set_aside", "REAL"),
+    ):
+        if name not in cols:
+            conn.execute(f"ALTER TABLE events ADD COLUMN {name} {ddl}")
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS listings (
+          workspace_id TEXT NOT NULL DEFAULT 'loar',
+          store_id TEXT NOT NULL,
+          external_id TEXT NOT NULL UNIQUE,
+          title TEXT NOT NULL,
+          stock INTEGER,
+          price REAL,
+          has_photo INTEGER NOT NULL DEFAULT 0,
+          has_tags INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'draft'
+        );
+        CREATE TABLE IF NOT EXISTS drafts (
+          id INTEGER PRIMARY KEY,
+          workspace_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'draft',
+          posted INTEGER NOT NULL DEFAULT 0
+        );
+        """
+    )
     return conn
 
 
@@ -80,8 +115,9 @@ def record(event: dict, path: str | Path | None = None) -> bool:
         cursor = conn.execute(
             """
             INSERT OR IGNORE INTO events
-              (store_id, type, amount, currency, fee, timestamp, external_id, source, title, status, payload)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (store_id, type, amount, currency, fee, timestamp, external_id, source, title, status, payload,
+               workspace_id, cogs, shipping_cost, ad_spend, tax_set_aside)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 store_id,
@@ -95,6 +131,11 @@ def record(event: dict, path: str | Path | None = None) -> bool:
                 str(event.get("title") or "")[:240],
                 str(event.get("status") or "")[:40],
                 json.dumps(payload)[:2000],
+                str(event.get("workspace_id") or "loar")[:40],
+                _num(event.get("cogs")),
+                _num(event.get("shipping_cost")),
+                _num(event.get("ad_spend")),
+                _num(event.get("tax_set_aside")),
             ),
         )
         return cursor.rowcount == 1
@@ -123,10 +164,14 @@ def query(
     kind: str | None = None,
     since: str | None = None,
     until: str | None = None,
+    workspace_id: str | None = None,
     limit: int = 200,
 ) -> list[dict]:
     clauses = []
     args: list = []
+    if workspace_id:
+        clauses.append("workspace_id = ?")
+        args.append(workspace_id)
     if store_id:
         clauses.append("store_id = ?")
         args.append(store_id)
@@ -152,6 +197,7 @@ def query(
 def _public(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"],
+        "workspace_id": row["workspace_id"],
         "store_id": row["store_id"],
         "type": row["type"],
         "amount": row["amount"],
@@ -162,20 +208,34 @@ def _public(row: sqlite3.Row) -> dict:
         "source": row["source"],
         "title": row["title"],
         "status": row["status"],
+        "cogs": row["cogs"],
+        "shipping_cost": row["shipping_cost"],
+        "ad_spend": row["ad_spend"],
+        "tax_set_aside": row["tax_set_aside"],
     }
 
 
-def summary(path: str | Path | None = None, store_id: str | None = None, since: str | None = None, until: str | None = None) -> dict:
-    rows = query(path, store_id=store_id, since=since, until=until, limit=500)
+def summary(
+    path: str | Path | None = None,
+    store_id: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    workspace_id: str | None = None,
+) -> dict:
+    rows = query(path, store_id=store_id, since=since, until=until, workspace_id=workspace_id, limit=500)
     sales = _sum(rows, MONEY_IN, "amount")
     fees = round(sum(float(row["fee"] or 0) for row in rows) + _sum(rows, ("fee",), "amount"), 2)
     payouts = _sum(rows, ("payout",), "amount")
     refunds = _sum(rows, ("refund",), "amount")
+    cogs = _sum_field(rows, "cogs")
+    shipping = _sum_field(rows, "shipping_cost")
+    ads = round(_sum(rows, ("ad",), "amount") + _sum_field(rows, "ad_spend"), 2)
+    tax = _sum_field(rows, "tax_set_aside")
     by_store: dict[str, dict] = {}
     for row in rows:
         bucket = by_store.setdefault(
             row["store_id"],
-            {"store_id": row["store_id"], "sales": 0.0, "fees": 0.0, "refunds": 0.0, "payouts": 0.0, "count": 0},
+            {"store_id": row["store_id"], "sales": 0.0, "fees": 0.0, "refunds": 0.0, "payouts": 0.0, "cogs": 0.0, "count": 0},
         )
         bucket["count"] += 1
         if row["type"] in MONEY_IN and row["amount"] is not None:
@@ -188,14 +248,23 @@ def summary(path: str | Path | None = None, store_id: str | None = None, since: 
             bucket["refunds"] = round(bucket["refunds"] + row["amount"], 2)
         if row["type"] == "payout" and row["amount"] is not None:
             bucket["payouts"] = round(bucket["payouts"] + row["amount"], 2)
+        if row["cogs"]:
+            bucket["cogs"] = round(bucket["cogs"] + row["cogs"], 2)
+    profit = round(sales - fees - refunds - cogs - shipping - ads - tax, 2)
     sample = any(row["source"] == "fixture" for row in rows)
     return {
         "sample": sample,
+        "workspace_id": workspace_id,
         "sales": sales,
         "fees": fees,
         "payouts": payouts,
         "refunds": refunds,
+        "cogs": cogs,
+        "shipping": shipping,
+        "ads": ads,
+        "tax_set_aside": tax,
         "net": round(sales - fees - refunds, 2),
+        "profit": profit,
         "events": len(rows),
         "by_store": sorted(by_store.values(), key=lambda item: item["sales"], reverse=True),
         "todos": [row for row in rows if row["type"] in {"todo", "blocker"} and row["status"] != "done"],
@@ -206,10 +275,100 @@ def _sum(rows: list[dict], kinds: tuple[str, ...], field: str) -> float:
     return round(sum(float(row[field] or 0) for row in rows if row["type"] in kinds and row[field] is not None), 2)
 
 
+def _sum_field(rows: list[dict], field: str) -> float:
+    return round(sum(float(row[field] or 0) for row in rows if row.get(field) is not None), 2)
+
+
 def ensure_sample(path: str | Path | None = None) -> None:
-    with connect(path) as conn:
-        count = conn.execute("SELECT COUNT(*) AS n FROM events WHERE source = 'fixture'").fetchone()["n"]
-    if count:
-        return
-    events = json.loads((Path(__file__).resolve().parent / "fixtures" / "ledger.json").read_text(encoding="utf-8"))
+    root = Path(__file__).resolve().parent / "fixtures"
+    events = []
+    for name in ("ledger.json", "harbor.json"):
+        events.extend(json.loads((root / name).read_text(encoding="utf-8")))
     record_many(events, path)
+    _ensure_listings(path)
+
+
+def _ensure_listings(path: str | Path | None) -> None:
+    rows = json.loads((Path(__file__).resolve().parent / "fixtures" / "listings.json").read_text(encoding="utf-8"))
+    with connect(path) as conn:
+        for row in rows:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO listings
+                  (workspace_id, store_id, external_id, title, stock, price, has_photo, has_tags, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row.get("workspace_id") or "loar",
+                    row["store_id"],
+                    row["external_id"],
+                    row["title"],
+                    row.get("stock"),
+                    row.get("price"),
+                    1 if row.get("has_photo") else 0,
+                    1 if row.get("has_tags") else 0,
+                    row.get("status") or "draft",
+                ),
+            )
+
+
+def listing_health(path: str | Path | None = None, workspace_id: str = "loar") -> list[dict]:
+    _ensure_listings(path)
+    with connect(path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM listings WHERE workspace_id = ? ORDER BY stock IS NULL, stock",
+            (workspace_id,),
+        ).fetchall()
+    alerts = []
+    for row in rows:
+        problems = []
+        if row["stock"] is not None and row["stock"] < 5:
+            problems.append("low stock")
+        if not row["has_photo"]:
+            problems.append("missing photo")
+        if not row["has_tags"]:
+            problems.append("missing tags")
+        if row["price"] is None:
+            problems.append("missing price")
+        if problems:
+            alerts.append(
+                {
+                    "store_id": row["store_id"],
+                    "title": row["title"],
+                    "stock": row["stock"],
+                    "problems": problems,
+                }
+            )
+    return alerts
+
+
+def save_draft(workspace_id: str, kind: str, title: str, body: str, path: str | Path | None = None) -> dict:
+    with connect(path) as conn:
+        cursor = conn.execute(
+            "INSERT INTO drafts (workspace_id, kind, title, body, status, posted) VALUES (?, ?, ?, ?, 'draft', 0)",
+            (workspace_id, kind, title[:120], body[:2000]),
+        )
+        draft_id = cursor.lastrowid
+        row = conn.execute("SELECT * FROM drafts WHERE id = ?", (draft_id,)).fetchone()
+    return _draft(row)
+
+
+def approve_draft(draft_id: int, path: str | Path | None = None) -> dict:
+    with connect(path) as conn:
+        conn.execute("UPDATE drafts SET status = 'approved' WHERE id = ? AND posted = 0", (draft_id,))
+        row = conn.execute("SELECT * FROM drafts WHERE id = ?", (draft_id,)).fetchone()
+    if row is None:
+        raise ValueError("Unknown draft")
+    return _draft(row)
+
+
+def _draft(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "workspace_id": row["workspace_id"],
+        "kind": row["kind"],
+        "title": row["title"],
+        "body": row["body"],
+        "status": row["status"],
+        "posted": bool(row["posted"]),
+    }

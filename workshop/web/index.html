@@ -12,8 +12,12 @@
 <body>
   <header class="top">
     <div>
-      <p class="eyebrow">LOAR · Santa's Chief of Staff</p>
+      <p class="eyebrow">Chief of Staff for shop owners</p>
       <h1>Store Chief</h1>
+      <div class="presets" id="workspace-switch">
+        <button type="button" data-workspace="loar">LOAR demo</button>
+        <button type="button" data-workspace="harbor">Harbor Goods demo</button>
+      </div>
     </div>
     <div class="meter" id="meter" aria-live="polite">
       <span>Leak check</span>
@@ -71,6 +75,23 @@
           </table>
         </div>
         <ol class="log" id="ledger-timeline"></ol>
+        <div class="split">
+          <div>
+            <div class="section-label">Listing health</div>
+            <div id="health" class="panel"><p class="muted">Stock and missing listing fields show up here.</p></div>
+          </div>
+          <div>
+            <div class="section-label">Inbox</div>
+            <div id="inbox" class="panel"><p class="muted">Buyer messages and reviews.</p></div>
+          </div>
+        </div>
+        <form id="ask-form" class="filters">
+          <label for="ask">Ask the chief</label>
+          <input id="ask" maxlength="300" placeholder="What is profit?">
+          <button type="submit">Ask</button>
+          <button type="button" id="draft-reply">Draft a reply</button>
+        </form>
+        <div class="panel" id="advisor-out"><p class="muted">Answers stay on this desk. Nothing is posted or sent until you approve a draft, and approval still does not send it.</p></div>
       </section>
       <section>
         <div class="section-label row">

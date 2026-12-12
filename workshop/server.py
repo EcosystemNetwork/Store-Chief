@@ -12,12 +12,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from workshop.advisor import WORKSPACES, answer, approve, brief as advisor_brief, draft_for
 from workshop.brief import clean_brief
 from datetime import datetime, timezone
 
 from workshop.commerce import CommerceError, daily_brief, get_order, list_orders, place_order, quote, refund, resolve_download, snapshot
-from workshop.connectors import PLATFORM_SOURCE, accept_kofi, import_csv
-from workshop.ledger import ensure_sample, query as ledger_query, record as ledger_record, record_many, summary as ledger_summary
+from workshop.connectors import PLATFORM_SOURCE, PLATFORMS, accept_kofi, import_csv
+from workshop.ledger import ensure_sample, listing_health, query as ledger_query, record as ledger_record, record_many, summary as ledger_summary
 from workshop.config import DEFAULT_BRIEF, MARGIN_FLOOR, POLICY, runs_root
 from workshop.payments import collect_demo_payment
 from workshop.listings import draft_listing, store_brief
@@ -318,6 +319,15 @@ class DeskHandler(BaseHTTPRequestHandler):
         if path == "/api/orders":
             self._json(200, {"orders": list_orders()})
             return
+        if path == "/api/workspaces":
+            self._json(200, {"workspaces": [{"id": key, **value} for key, value in WORKSPACES.items()]})
+            return
+        if path == "/api/platforms":
+            self._json(200, {"platforms": list(PLATFORMS)})
+            return
+        if path == "/api/advisor":
+            self._advisor()
+            return
         if path == "/api/ledger" or path.startswith("/api/ledger"):
             self._ledger(path)
             return
@@ -376,6 +386,16 @@ class DeskHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/ledger/csv":
             self._ledger_csv()
+            return
+        if path == "/api/advisor/ask":
+            self._advisor_ask()
+            return
+        if path == "/api/advisor/draft":
+            self._advisor_draft()
+            return
+        if path.startswith("/api/advisor/drafts/") and path.endswith("/approve"):
+            draft_id = path[len("/api/advisor/drafts/") : -len("/approve")]
+            self._advisor_approve(draft_id)
             return
         if path == "/api/kofi":
             self._kofi()
@@ -503,16 +523,22 @@ class DeskHandler(BaseHTTPRequestHandler):
         kind = params.get("type") or None
         since = params.get("since") or None
         until = params.get("until") or None
+        workspace_id = params.get("workspace") or "loar"
+        if workspace_id not in WORKSPACES:
+            self._json(400, {"error": "Unknown workspace"})
+            return
         names = {store["id"]: store["platform"] for store in load_stores()}
         names["store-chief"] = "Store Chief"
+        names["harbor-shopify"] = "Harbor Goods"
         if "summary" in path:
-            data = ledger_summary(store_id=store_id, since=since, until=until)
+            data = ledger_summary(store_id=store_id, since=since, until=until, workspace_id=workspace_id)
             for row in data["by_store"]:
                 row["platform"] = names.get(row["store_id"], row["store_id"])
             data["sources"] = PLATFORM_SOURCE
+            data["health"] = listing_health(workspace_id=workspace_id)
             self._json(200, data)
             return
-        events = ledger_query(store_id=store_id, kind=kind, since=since, until=until)
+        events = ledger_query(store_id=store_id, kind=kind, since=since, until=until, workspace_id=workspace_id)
         for event in events:
             event["platform"] = names.get(event["store_id"], event["store_id"])
         self._json(200, {"events": events, "sources": PLATFORM_SOURCE})
@@ -537,6 +563,52 @@ class DeskHandler(BaseHTTPRequestHandler):
         for event in events:
             event["source"] = "csv"
         self._json(200, record_many(events))
+
+    def _advisor(self) -> None:
+        workspace_id = "loar"
+        for part in urlparse(self.path).query.split("&"):
+            if part.startswith("workspace="):
+                workspace_id = unquote(part.split("=", 1)[1])
+        if workspace_id not in WORKSPACES:
+            self._json(400, {"error": "Unknown workspace"})
+            return
+        ensure_sample()
+        self._json(200, advisor_brief(workspace_id=workspace_id))
+
+    def _advisor_ask(self) -> None:
+        payload = self._read_json(4000)
+        if payload is None:
+            return
+        workspace_id = str(payload.get("workspace") or "loar")
+        if workspace_id not in WORKSPACES:
+            self._json(400, {"error": "Unknown workspace"})
+            return
+        question = str(payload.get("question") or "")[:300]
+        ensure_sample()
+        self._json(200, answer(question, workspace_id=workspace_id))
+
+    def _advisor_draft(self) -> None:
+        payload = self._read_json(4000)
+        if payload is None:
+            return
+        workspace_id = str(payload.get("workspace") or "loar")
+        if workspace_id not in WORKSPACES:
+            self._json(400, {"error": "Unknown workspace"})
+            return
+        kind = str(payload.get("kind") or "reply")
+        ensure_sample()
+        self._json(200, draft_for(workspace_id, kind))
+
+    def _advisor_approve(self, draft_id: str) -> None:
+        if not draft_id.isdigit():
+            self._json(400, {"error": "Unknown draft"})
+            return
+        try:
+            draft = approve(int(draft_id))
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, draft)
 
     def _kofi(self) -> None:
         payload = self._read_json(8000)
