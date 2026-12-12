@@ -131,6 +131,13 @@ class StoreBoardTests(unittest.TestCase):
         self.assertNotIn("12480", blob)
         self.assertNotIn("Dragon Keep", blob)
 
+    def test_snapshot_is_seeded_into_the_desk_database(self):
+        from workshop.deskdb import connect
+
+        with connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS n FROM snapshot_units").fetchone()
+        self.assertEqual(row["n"], 24)
+
     def test_snapshot_has_every_unit_and_seller_account(self):
         import json
         from pathlib import Path

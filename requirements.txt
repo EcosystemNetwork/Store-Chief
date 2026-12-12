@@ -1,1 +1,2 @@
-# Store Chief depends only on the Python 3.11+ standard library.
+# Postgres driver for the published app. Local runs keep using SQLite.
+psycopg[binary]==3.2.10

@@ -343,8 +343,22 @@
   const status = document.querySelector("#status");
   function setStatus(message, isError) {
     if (!status) return;
+    status.replaceChildren();
     status.textContent = message;
     status.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function showSignIn() {
+    if (!status) return;
+    status.classList.add("is-error");
+    status.replaceChildren();
+    status.append("This desk did not receive your Grok Build sign-in. ");
+    const button = el("button", "primary", "Sign in");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      location.assign(location.origin + location.pathname);
+    });
+    status.append(button);
   }
 
   const tourSteps = [
@@ -401,7 +415,7 @@
       return;
     }
     if (!overview.ok || !stores.ok) {
-      setStatus("Sign in to see the desk. This page stays empty until the viewer is known.", true);
+      showSignIn();
     } else {
       setStatus("");
     }

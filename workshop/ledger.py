@@ -150,7 +150,12 @@ def record(event: dict, path: str | Path | None = None) -> bool:
                 (str(event.get("content_id")).strip()[:80] if event.get("content_id") else None),
             ),
         )
-        return cursor.rowcount == 1
+        inserted = cursor.rowcount == 1
+    if inserted:
+        from workshop.deskdb import save_sale
+
+        save_sale(event)
+    return inserted
 
 
 def record_many(events: list[dict], path: str | Path | None = None) -> dict:

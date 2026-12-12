@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from workshop.connectors import PLATFORMS
-from workshop.ledger import connect
+from workshop.deskdb import connect
 
 _NAME = re.compile(r"^[\w][\w .&+'’-]{0,79}$", re.UNICODE)
 _SLUG = re.compile(r"^[a-z0-9-]{1,40}$")
