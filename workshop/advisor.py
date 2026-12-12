@@ -8,12 +8,7 @@ WORKSPACES = {
     "loar": {
         "name": "LOAR",
         "kind": "demo",
-        "blurb": "Built-in demo. AI cinematic universes and 3D files.",
-    },
-    "harbor": {
-        "name": "Harbor Goods",
-        "kind": "demo",
-        "blurb": "Fictional second owner. A Shopify home-goods shop on fixture data.",
+        "blurb": "Built-in demo. AI cinematic universes and 3D files. The home store is Store Chief.",
     },
 }
 

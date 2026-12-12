@@ -89,7 +89,7 @@ The scanner reports `secrets leaked: 0` or the count, plus the secret **names** 
 
 ## Owners beyond this demo
 
-LOAR and Harbor Goods are demo workspaces on fixture data. Harbor Goods is a fictional Shopify shop, not a connected store. Each workspace is a separate slice of the ledger (`workspace_id`), which is the split a real multi-tenant app would keep.
+LOAR is the built-in demo workspace. Each future owner's books are a separate slice of the ledger (`workspace_id`). There is no sample Shopify shop. Shopify remains a connect card only.
 
 If this desk is published for owners outside the Cursor team, sign-in has to be the product's own identity, not Cursor team access and not a password typed into the app. The fit is an OAuth or magic-link login that maps the person to a workspace, with each owner's connector keys still loaded from that owner's 1Password vault. That sign-in is not built.
 

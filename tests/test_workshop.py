@@ -769,29 +769,44 @@ class WorkspaceTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         path = Path(tmp) / "ledger.db"
         ensure_sample(path)
+        from workshop.ledger import record
+
         loar = summary(path, workspace_id="loar")
-        harbor = summary(path, workspace_id="harbor")
         self.assertGreater(loar["sales"], 0)
-        self.assertGreater(harbor["sales"], 0)
-        self.assertNotEqual(loar["sales"], harbor["sales"])
-        self.assertLess(harbor["profit"], harbor["sales"])
-        self.assertGreater(harbor["cogs"], 0)
-        self.assertGreater(harbor["ads"], 0)
-        self.assertGreater(harbor["shipping"], 0)
-        self.assertGreater(harbor["tax_set_aside"], 0)
-        health = listing_health(path, "harbor")
+        self.assertLess(loar["profit"], loar["sales"])
+        self.assertGreater(loar["cogs"], 0)
+        self.assertGreater(loar["ads"], 0)
+        self.assertGreater(loar["refunds"], 0)
+        self.assertGreater(loar["tax_set_aside"], 0)
+        record(
+            {
+                "workspace_id": "other",
+                "store_id": "other-shop",
+                "type": "sale",
+                "amount": 500,
+                "currency": "USD",
+                "fee": 0,
+                "timestamp": "2026-12-11T00:00:00Z",
+                "external_id": "fixture:other:sale:1",
+                "source": "fixture",
+                "title": "Other owner",
+            },
+            path,
+        )
+        self.assertEqual(summary(path, workspace_id="loar")["sales"], loar["sales"])
+        health = listing_health(path, "loar")
         problems = {item["title"]: item["problems"] for item in health}
-        self.assertIn("low stock", problems["Harbor stoneware mug"])
-        self.assertIn("missing tags", problems["Harbor stoneware mug"])
-        self.assertIn("missing photo", problems["Harbor linen towel"])
-        self.assertIn("missing price", problems["Harbor linen towel"])
-        note = brief(path, "harbor")
-        self.assertIn("Harbor Goods", note["headline"])
+        self.assertIn("missing tags", problems["LOAR character mini"])
+        self.assertIn("low stock", problems["LOAR story-world prop"])
+        self.assertIn("missing photo", problems["LOAR story-world game asset"])
+        self.assertIn("missing price", problems["LOAR story-world game asset"])
+        note = brief(path, "loar")
+        self.assertIn("LOAR", note["headline"])
         self.assertTrue(note["anomalies"])
-        reply = answer("what is profit?", path, "harbor")
-        self.assertIn(f"{harbor['profit']:.2f}", reply["answer"])
+        reply = answer("what is profit?", path, "loar")
+        self.assertIn(f"{loar['profit']:.2f}", reply["answer"])
         self.assertFalse(reply["posted"])
-        draft = draft_for("harbor", "reply", path)
+        draft = draft_for("loar", "reply", path)
         self.assertEqual(draft["status"], "draft")
         self.assertFalse(draft["posted"])
         approved = approve(draft["id"], path)

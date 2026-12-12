@@ -1,6 +1,5 @@
 [
   {"workspace_id": "loar", "store_id": "cults3d", "external_id": "fixture:loar:listing:mini", "title": "LOAR character mini", "stock": 20, "price": 8, "has_photo": true, "has_tags": false, "status": "draft"},
   {"workspace_id": "loar", "store_id": "store-chief", "external_id": "fixture:loar:listing:prop", "title": "LOAR story-world prop", "stock": 3, "price": 6, "has_photo": true, "has_tags": true, "status": "draft"},
-  {"workspace_id": "harbor", "store_id": "harbor-shopify", "external_id": "fixture:harbor:listing:mug", "title": "Harbor stoneware mug", "stock": 2, "price": 28, "has_photo": true, "has_tags": false, "status": "active"},
-  {"workspace_id": "harbor", "store_id": "harbor-shopify", "external_id": "fixture:harbor:listing:towel", "title": "Harbor linen towel", "stock": 14, "price": null, "has_photo": false, "has_tags": true, "status": "draft"}
+  {"workspace_id": "loar", "store_id": "store-chief", "external_id": "fixture:loar:listing:asset", "title": "LOAR story-world game asset", "stock": 20, "price": null, "has_photo": false, "has_tags": true, "status": "draft"}
 ]

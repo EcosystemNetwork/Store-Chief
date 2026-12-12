@@ -282,8 +282,7 @@ def _sum_field(rows: list[dict], field: str) -> float:
 def ensure_sample(path: str | Path | None = None) -> None:
     root = Path(__file__).resolve().parent / "fixtures"
     events = []
-    for name in ("ledger.json", "harbor.json"):
-        events.extend(json.loads((root / name).read_text(encoding="utf-8")))
+    events.extend(json.loads((root / "ledger.json").read_text(encoding="utf-8")))
     record_many(events, path)
     _ensure_listings(path)
 

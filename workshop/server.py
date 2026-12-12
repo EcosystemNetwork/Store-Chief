@@ -529,7 +529,6 @@ class DeskHandler(BaseHTTPRequestHandler):
             return
         names = {store["id"]: store["platform"] for store in load_stores()}
         names["store-chief"] = "Store Chief"
-        names["harbor-shopify"] = "Harbor Goods"
         if "summary" in path:
             data = ledger_summary(store_id=store_id, since=since, until=until, workspace_id=workspace_id)
             for row in data["by_store"]:
