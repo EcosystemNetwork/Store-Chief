@@ -23,9 +23,12 @@ def brief(path=None, workspace_id: str = "loar") -> dict:
         anomalies.append(f"{len(health)} listings need a photo, tags, a price, or more stock.")
     if totals["ads"] > 0 and totals["profit"] < totals["sales"] * 0.5:
         anomalies.append("Ad spend is eating the margin. Profit is under half of sales.")
+    from workshop.social import brief_lines
+
+    social = brief_lines(path, workspace_id)
     name = WORKSPACES.get(workspace_id, {}).get("name", workspace_id)
     todo = totals["todos"][:3]
-    next_step = todo[0]["title"] if todo else "Connect a channel or import a CSV."
+    next_step = social["next_post"] or (todo[0]["title"] if todo else "Connect a channel or import a CSV.")
     return {
         "workspace_id": workspace_id,
         "headline": f"{name}: profit ${totals['profit']:.2f} on ${totals['sales']:.2f} sales",
@@ -33,8 +36,10 @@ def brief(path=None, workspace_id: str = "loar") -> dict:
             f"Sales ${totals['sales']:.2f}, fees ${totals['fees']:.2f}, goods ${totals['cogs']:.2f}, "
             f"shipping ${totals['shipping']:.2f}, ads ${totals['ads']:.2f}, tax set aside ${totals['tax_set_aside']:.2f}, "
             f"refunds ${totals['refunds']:.2f}. Profit ${totals['profit']:.2f}. "
-            f"Next: {next_step}"
+            f"Social: {social['drove_sales']} Next post: {next_step}"
         ),
+        "drove_sales": social["drove_sales"],
+        "next_post": social["next_post"],
         "anomalies": anomalies,
         "todos": [item["title"] for item in todo],
         "profit": totals["profit"],
@@ -59,6 +64,11 @@ def answer(question: str, path=None, workspace_id: str = "loar") -> dict:
             body = "No listing health alerts."
         else:
             body = "; ".join(f"{item['title']}: {', '.join(item['problems'])}" for item in health)
+    elif any(word in text for word in ("youtube", "social", "post", "video", "content")):
+        from workshop.social import brief_lines
+
+        social = brief_lines(path, workspace_id)
+        body = f"{social['drove_sales']} Next post: {social['next_post']} Nothing is posted from this desk."
     elif any(word in text for word in ("message", "review", "inbox")):
         inbox = query(path, workspace_id=workspace_id, limit=20)
         notes = [row["title"] for row in inbox if row["type"] in {"message", "review"}]

@@ -377,6 +377,8 @@
     node.append(el("h3", null, brief.headline || "Today"));
     node.append(el("p", null, brief.summary || ""));
     node.append(el("p", "muted", "Demo orders: " + (brief.orders || 0) + ". Charged: no."));
+    if (brief.drove_sales) node.append(el("p", null, brief.drove_sales));
+    if (brief.next_post) node.append(el("p", null, "Next post: " + brief.next_post));
     (brief.channel_blockers || []).slice(0, 4).forEach((line) => node.append(el("p", null, line)));
   }
 
@@ -469,6 +471,23 @@
         storeSelect.append(option);
       });
     }
+    const content = document.querySelector("#content-revenue");
+    if (content && summary) {
+      content.replaceChildren();
+      const rows = summary.by_content || [];
+      if (!rows.length) {
+        const empty = document.createElement("tr");
+        empty.append(el("td", null, "No tracked content yet."));
+        content.append(empty);
+      }
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        [row.channel || "", row.title || row.content_id, money(row.sales || 0), String(row.clicks || 0)].forEach((text) => {
+          tr.append(el("td", null, text));
+        });
+        content.append(tr);
+      });
+    }
     const timeline = document.querySelector("#ledger-timeline");
     if (!timeline) return;
     timeline.replaceChildren();
@@ -476,7 +495,10 @@
       const item = el("li");
       item.append(el("b", null, (event.platform || event.store_id) + " · " + event.type));
       const bits = [event.timestamp, event.title, event.source];
-      if (event.amount != null) bits.push(money(event.amount));
+      if (event.channel) bits.push(event.channel);
+      if (event.content_id) bits.push(event.content_id);
+      if (event.amount != null && event.type !== "click") bits.push(money(event.amount));
+      if (event.type === "click") bits.push((event.amount || 1) + " clicks");
       item.append(document.createTextNode(bits.filter(Boolean).join(" · ")));
       timeline.append(item);
     });
@@ -607,11 +629,106 @@
     });
   }
 
+  function renderSocial(payload) {
+    const accounts = document.querySelector("#social-accounts");
+    if (accounts) {
+      accounts.replaceChildren();
+      (payload.board.accounts || []).forEach((account) => {
+        const card = el("article", "panel");
+        card.append(el("h3", null, account.name + " " + account.handle));
+        card.append(el("p", null, account.followers + " followers · growth " + account.growth));
+        card.append(el("p", "muted", account.cadence + (account.top_post ? " · " + account.top_post : "")));
+        card.append(el("p", "muted", account.source + " · " + account.kind + " · sample"));
+        accounts.append(card);
+      });
+    }
+    const top = document.querySelector("#social-top");
+    if (top) {
+      top.replaceChildren();
+      (payload.top.content || []).forEach((item) => {
+        top.append(el("p", null, item.channel + " · " + item.title + " · " + money(item.sales || 0) + " · " + (item.views || 0) + " views"));
+      });
+    }
+    const calendar = document.querySelector("#social-calendar");
+    if (calendar) {
+      calendar.replaceChildren();
+      (payload.calendar.items || []).forEach((item) => {
+        calendar.append(el("p", null, item.when + " · " + item.status + " · " + item.title + " · " + item.product));
+      });
+    }
+  }
+
+  async function loadSocial() {
+    try {
+      const response = await fetch("/api/social");
+      if (response.ok) renderSocial(await response.json());
+    } catch (error) {
+      /* Social needs the desk server. */
+    }
+  }
+
+  const linkForm = document.querySelector("#link-form");
+  const socialOut = document.querySelector("#social-out");
+  function showSocial(payload) {
+    if (!socialOut) return;
+    socialOut.replaceChildren();
+    if (payload.path) socialOut.append(el("p", null, "Link " + payload.path + " → " + payload.target));
+    if (payload.title) socialOut.append(el("p", null, payload.title));
+    if (payload.description) socialOut.append(el("p", null, payload.description));
+    if (payload.shorts_script) socialOut.append(el("p", null, payload.shorts_script));
+    if (!payload.description && !payload.shorts_script) {
+      if (payload.body) socialOut.append(el("p", null, payload.body));
+      else if (payload.draft && payload.draft.body) socialOut.append(el("p", null, payload.draft.body));
+    }
+    socialOut.append(el("p", null, "Posted: no"));
+  }
+  if (linkForm) {
+    linkForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const response = await fetch("/api/social/link", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          channel: document.querySelector("#link-channel").value,
+          product: document.querySelector("#link-product").value
+        })
+      });
+      if (response.ok) showSocial(await response.json());
+    });
+  }
+  const draftPost = document.querySelector("#draft-post");
+  if (draftPost) {
+    draftPost.addEventListener("click", async () => {
+      const response = await fetch("/api/social/draft", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          kind: "post",
+          channel: document.querySelector("#link-channel").value,
+          product: document.querySelector("#link-product").value
+        })
+      });
+      if (response.ok) showSocial(await response.json());
+    });
+  }
+  const draftVideo = document.querySelector("#draft-video");
+  if (draftVideo) {
+    draftVideo.addEventListener("click", async () => {
+      const response = await fetch("/api/social/draft", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({kind: "video", product: document.querySelector("#link-product").value})
+      });
+      if (response.ok) showSocial(await response.json());
+    });
+  }
+
   loadStores();
   loadBrief();
   loadOrders();
   loadLedger();
   loadAdvisor();
+  loadSocial();
   setInterval(loadOrders, 4000);
   boot();
 })();

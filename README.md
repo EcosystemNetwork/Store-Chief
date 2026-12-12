@@ -47,7 +47,7 @@ The desk page at `/mcp-desk` shows the full URL (this host plus `/mcp`), the too
 
 `STORE_CHIEF_MCP_TOKEN` is a long random string you create and store in 1Password (or pass with `op run`, the 1Password SDK, or the app secret of that name). The desk compares the header to it and never writes the value to a log, the ledger, or a response. The leak meter scans for it. If the name is unset, `/mcp` returns 401.
 
-Draft tools stay drafts. `publish_product`, `issue_refund`, `send_reply`, and `post_listing` return a pending approval id and do not act. `approve_action` requires `confirm: true`. In demo mode that approval still does not send, post, or charge. It reports what would have happened. An uncharged home-shop order can be marked refunded on this desk, with `charged` still false.
+Draft tools stay drafts. `publish_product`, `issue_refund`, `send_reply`, `post_listing`, and `post_content` return a pending approval id and do not act. Social tools are `get_social_summary`, `list_top_content`, `build_tracked_link`, `draft_post`, `draft_video_metadata`, and `get_content_calendar`. `approve_action` requires `confirm: true`. In demo mode that approval still does not send, post, or charge. It reports what would have happened. An uncharged home-shop order can be marked refunded on this desk, with `charged` still false.
 
 ### Tonight
 
@@ -110,6 +110,7 @@ Provision these names in that environment:
 | `ORDER_WEBHOOK_SECRET` | ops only | Reserved for order webhooks. The checklist records the grant, not the value. |
 | `OP_SERVICE_ACCOUNT_TOKEN` | no agent | Optional. The broker can use it for `op run` or the SDK. It is never copied into an agent. |
 | `STORE_CHIEF_MCP_TOKEN` | MCP bearer check only | A long random string you create. Grok Bot sends it as `Authorization: Bearer <token>`. It is not given to research, listings, tracker, or the model gateway. |
+| `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_TOKEN`, `X_BEARER_TOKEN`, `TIKTOK_ACCESS_TOKEN`, `META_ACCESS_TOKEN`, `PINTEREST_ACCESS_TOKEN`, `DISCORD_BOT_TOKEN` | social and content only | Read access for YouTube, X, TikTok, Meta, Pinterest, and Discord. Neither agent posts. |
 
 `OP_ENVIRONMENT_ID` is the environment id, not a secret, and it is not given to agents.
 
@@ -127,7 +128,7 @@ If this desk is published for owners outside the Cursor team, sign-in has to be 
 
 ## SETUP: vault LOAR Stores
 
-Create the three Environments before the service account. A service account's environment access is fixed when the account is created, so an environment added later is invisible to it.
+Create the four Environments before the service account. A service account's environment access is fixed when the account is created, so an environment added later is invisible to it. If the service account already exists, create a new one that includes **social**.
 
 Vault **LOAR Stores**, one item per platform. The value never goes in the repo, a dotenv, or the desk log. Load a role with `op run --environment <id> -- …` or the SDK.
 
@@ -136,6 +137,7 @@ Vault **LOAR Stores**, one item per platform. The value never goes in the repo, 
 | research | Research | `XAI_API_KEY` only |
 | listings | Listings | `ETSY_KEYSTRING`, `ETSY_ACCESS_TOKEN`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `GUMROAD_ACCESS_TOKEN`, `CULTS3D_API_KEY`, `MYMINIFACTORY_ACCESS_TOKEN` |
 | tracker | Tracker / ops | `KOFI_VERIFICATION_TOKEN`, `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET`, `PATREON_ACCESS_TOKEN`, `ETSY_READONLY_ACCESS_TOKEN`, `EBAY_READONLY_ACCESS_TOKEN`, `GUMROAD_READONLY_ACCESS_TOKEN`, `GMAIL_ACCESS_TOKEN` |
+| social | Social and content | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_TOKEN`, `X_BEARER_TOKEN`, `TIKTOK_ACCESS_TOKEN`, `META_ACCESS_TOKEN`, `PINTEREST_ACCESS_TOKEN`, `DISCORD_BOT_TOKEN` |
 
 `ETSY_SHOP_ID` and `MYMINIFACTORY_USERNAME` are ids, not secrets. `LOAR` is the MyMiniFactory username.
 
@@ -152,6 +154,9 @@ Checklist, one item in the vault, then the variable in the Environment named abo
 9. **Gmail** — OAuth client with `gmail.readonly`. `GMAIL_ACCESS_TOKEN` (tracker). Used for Printables, Thangs, Mercari, Unity Asset Store, Creative Market, Fab, CGTrader earnings mail, and MyMiniFactory sale mail.
 10. **Stripe** — test-mode secret key and webhook signing secret. `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` stay on the payments agent, not in these three environments.
 11. **Grok Bot** — generate a long random string and store it as `STORE_CHIEF_MCP_TOKEN`. Put it in 1Password and load the desk with `op run`, or set the app secret of the same name. Do not paste the value into chat, a log, or the repo. Grok Bot's custom connector sends `Authorization: Bearer <that token>` to `/mcp`.
+12. **Social** — create the **social** environment before the service account. Put these names only there: `YOUTUBE_API_KEY` (YouTube Data API v3 key), `YOUTUBE_OAUTH_TOKEN` (Analytics and channel==MINE), `X_BEARER_TOKEN` (X API v2, for @LOAR_FUN and @GotBagsofCrypto), `TIKTOK_ACCESS_TOKEN` (Display API, not TikTok Shop), `META_ACCESS_TOKEN` (Instagram and Facebook Graph API), `PINTEREST_ACCESS_TOKEN` (API v5), `DISCORD_BOT_TOKEN` (guild member counts). The social and content agents are the only processes that receive them. Content drafts are not posted.
+
+The sample books already show the YouTube video **Cinematic mini tour** driving an $8 mini sale through the tracked link `loar-yt-mini`. The Social section of the desk lists accounts, the calendar, and that revenue. `get_social_summary` and the daily brief say the same thing.
 
 ```bash
 op run --environment "$OP_ENVIRONMENT_TRACKER" -- python3 -m workshop serve

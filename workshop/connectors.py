@@ -9,6 +9,11 @@ Verified against public docs in December 2026:
   It does not report seller earnings.
 - Printables, Thangs, Mercari, Unity Asset Store, Creative Market, and Fab
   have no seller sales API we can call. Those sales arrive by email.
+- YouTube Data API v3 and Analytics API, X API v2, TikTok Display API,
+  Meta Graph API, and Pinterest API v5 are real read APIs. TikTok Shop is
+  a separate commerce API. Discord's official guild endpoint returns member
+  counts, not post engagement. Ko-fi stays a webhook. Patreon stays API v2.
+  Both are community, not storefronts.
 """
 
 from __future__ import annotations
@@ -58,6 +63,13 @@ PLATFORM_SOURCE = {
     "google-ads": "manual",
     "tiktok-ads": "manual",
     "store-chief": "native",
+    "youtube": "api",
+    "x": "api",
+    "tiktok": "api",
+    "instagram": "api",
+    "facebook": "api",
+    "pinterest": "api",
+    "discord": "api",
     "turbosquid": "manual",
     "daz": "manual",
     "makerworld": "manual",
@@ -75,8 +87,15 @@ PLATFORMS = (
     {"id": "stripe", "name": "Stripe", "source": "api", "environment": "payments", "secret": "STRIPE_SECRET_KEY", "steps": "Test-mode secret key and webhook secret stay on the payments agent only."},
     {"id": "paypal", "name": "PayPal", "source": "api", "environment": "tracker", "secret": "PAYPAL_CLIENT_SECRET", "steps": "PayPal REST app. Client id and secret in the tracker environment for transaction search."},
     {"id": "square", "name": "Square", "source": "api", "environment": "tracker", "secret": "SQUARE_ACCESS_TOKEN", "steps": "Square application access token in the tracker environment. Use the sandbox token for a demo."},
-    {"id": "kofi", "name": "Ko-fi", "source": "webhook", "environment": "tracker", "secret": "KOFI_VERIFICATION_TOKEN", "steps": "Ko-fi has no REST API. Copy the verification token into the tracker environment and point the webhook at /api/kofi."},
-    {"id": "patreon", "name": "Patreon", "source": "api", "environment": "tracker", "secret": "PATREON_ACCESS_TOKEN", "steps": "Patreon API v2 client. Campaigns and members scopes. Tokens stay in the tracker environment."},
+    {"id": "kofi", "name": "Ko-fi", "source": "webhook", "environment": "tracker", "secret": "KOFI_VERIFICATION_TOKEN", "steps": "Community. Ko-fi has no REST API. Copy the verification token into the tracker environment and point the webhook at /api/kofi."},
+    {"id": "patreon", "name": "Patreon", "source": "api", "environment": "tracker", "secret": "PATREON_ACCESS_TOKEN", "steps": "Community. Patreon API v2 client. Campaigns and members scopes. Tokens stay in the tracker environment."},
+    {"id": "youtube", "name": "YouTube", "source": "api", "environment": "social", "secret": "YOUTUBE_OAUTH_TOKEN", "steps": "Data API v3 for the channel and videos. Analytics API for views, estimatedMinutesWatched, and subscribersGained. The API key is YOUTUBE_API_KEY. Analytics needs YOUTUBE_OAUTH_TOKEN. There is no description-link-click metric; cardClicks and annotationClicks are the official click metrics. Description clicks are counted by tracked links on this desk."},
+    {"id": "x", "name": "X", "source": "api", "environment": "social", "secret": "X_BEARER_TOKEN", "steps": "API v2. GET /2/users/by/username and GET /2/users/:id/tweets with public_metrics. App-only bearer token. Posting needs user-context OAuth and this desk does not call it. LOAR handles are @LOAR_FUN and @GotBagsofCrypto."},
+    {"id": "tiktok", "name": "TikTok", "source": "api", "environment": "social", "secret": "TIKTOK_ACCESS_TOKEN", "steps": "Display API: GET /v2/user/info/ and POST /v2/video/list/. Follower counts need the user.info.stats scope. This is not TikTok Shop. Shop orders stay on the TikTok Shop connector."},
+    {"id": "instagram", "name": "Instagram", "source": "api", "environment": "social", "secret": "META_ACCESS_TOKEN", "steps": "Instagram Graph API for a professional account. Personal accounts have no insights API, so those stay manual or CSV. The token is META_ACCESS_TOKEN in the social environment."},
+    {"id": "facebook", "name": "Facebook", "source": "api", "environment": "social", "secret": "META_ACCESS_TOKEN", "steps": "Graph API for a Page: followers and published posts. Same META_ACCESS_TOKEN as Instagram. Page insights need pages_read_engagement."},
+    {"id": "pinterest", "name": "Pinterest", "source": "api", "environment": "social", "secret": "PINTEREST_ACCESS_TOKEN", "steps": "API v5. GET /v5/user_account, GET /v5/pins, and GET /v5/pins/{pin_id}/analytics. OAuth token in the social environment."},
+    {"id": "discord", "name": "Discord", "source": "api", "environment": "social", "secret": "DISCORD_BOT_TOKEN", "steps": "Official guild endpoint with with_counts=true returns approximate member and presence counts. It does not return top posts, so cadence and featured posts are manual or CSV. The bot token is not a user password."},
     {"id": "cults3d", "name": "Cults3D", "source": "api", "environment": "listings", "secret": "CULTS3D_API_KEY", "steps": "Create a Cults API key. GraphQL is https://cults3d.com/graphql. The key is in listings."},
     {"id": "myminifactory", "name": "MyMiniFactory", "source": "email", "environment": "listings", "secret": "MYMINIFACTORY_ACCESS_TOKEN", "steps": "API v2 covers objects and uploads only. Sales and payouts arrive by email. The OAuth token is in listings."},
     {"id": "printables", "name": "Printables", "source": "email", "environment": "tracker", "secret": "GMAIL_ACCESS_TOKEN", "steps": "No seller sales API. Connect read-only Gmail in the tracker environment."},

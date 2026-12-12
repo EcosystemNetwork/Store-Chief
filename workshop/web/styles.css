@@ -161,7 +161,7 @@ button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
   font-weight: 600;
 }
 
-.section-label.row { display: flex; justify-content: space-between; align-items: center; }
+.section-label.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 
 .org {
   display: grid;

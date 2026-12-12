@@ -1,0 +1,29 @@
+{
+  "accounts": [
+    {"id": "youtube", "name": "YouTube", "handle": "LOAR", "source": "api", "kind": "content", "followers": 1280, "growth": 46, "cadence": "1 video this week", "note": "Sample. Data API v3 and Analytics API when YOUTUBE_OAUTH_TOKEN is set. Description clicks are tracked links, not an Analytics metric."},
+    {"id": "x-loar", "name": "X", "handle": "@LOAR_FUN", "source": "api", "kind": "content", "followers": 640, "growth": 12, "cadence": "3 posts this week", "note": "Sample. X API v2 public_metrics for this handle."},
+    {"id": "x-bags", "name": "X", "handle": "@GotBagsofCrypto", "source": "api", "kind": "content", "followers": 210, "growth": 4, "cadence": "1 post this week", "note": "Sample. Second X account. Same X API v2 bearer token."},
+    {"id": "tiktok", "name": "TikTok", "handle": "@loar", "source": "api", "kind": "content", "followers": 890, "growth": 30, "cadence": "2 videos this week", "note": "Sample. Display API for videos. follower_count needs user.info.stats. TikTok Shop orders are a separate connector."},
+    {"id": "instagram", "name": "Instagram", "handle": "@loar.fun", "source": "api", "kind": "content", "followers": 540, "growth": 18, "cadence": "2 posts this week", "note": "Sample. Graph API for a professional account. A personal account would be manual."},
+    {"id": "facebook", "name": "Facebook", "handle": "LOAR", "source": "api", "kind": "content", "followers": 310, "growth": 6, "cadence": "1 post this week", "note": "Sample. Graph API Page fields. Same META_ACCESS_TOKEN as Instagram."},
+    {"id": "pinterest", "name": "Pinterest", "handle": "LOAR", "source": "api", "kind": "content", "followers": 150, "growth": 9, "cadence": "1 pin this week", "note": "Sample. API v5 user account, pins, and pin analytics."},
+    {"id": "discord", "name": "Discord", "handle": "LOAR", "source": "api", "kind": "community", "followers": 86, "growth": 3, "cadence": "Manual. The guild endpoint has no top posts.", "note": "Sample member count. Official API returns approximate_member_count only."},
+    {"id": "patreon", "name": "Patreon", "handle": "loar_fun", "source": "api", "kind": "community", "followers": 4, "growth": 1, "cadence": "Page still unpublished", "note": "Community. Patreon API v2. Patrons are not a storefront."},
+    {"id": "kofi", "name": "Ko-fi", "handle": "loar3d", "source": "webhook", "kind": "community", "followers": 11, "growth": 2, "cadence": "Tips arrive by webhook", "note": "Community. Ko-fi has no REST API."}
+  ],
+  "posts": [
+    {"id": "yt:cinematic-mini-tour", "channel": "youtube", "title": "Cinematic mini tour", "kind": "video", "views": 2400, "watch_minutes": 860, "likes": 180, "comments": 22, "clicks": 14, "posted_at": "2026-12-10T16:00:00Z", "status": "posted", "product": "mini"},
+    {"id": "x:loar-fun-print", "channel": "x-loar", "title": "Print night on @LOAR_FUN", "kind": "post", "views": 900, "watch_minutes": 0, "likes": 40, "comments": 6, "clicks": 2, "posted_at": "2026-12-09T18:00:00Z", "status": "posted", "product": "mini"},
+    {"id": "x:bags-drop", "channel": "x-bags", "title": "Asset drop on @GotBagsofCrypto", "kind": "post", "views": 220, "watch_minutes": 0, "likes": 8, "comments": 1, "clicks": 0, "posted_at": "2026-12-08T15:00:00Z", "status": "posted", "product": "asset"},
+    {"id": "tt:turntable", "channel": "tiktok", "title": "Turntable of the mini", "kind": "video", "views": 3100, "watch_minutes": 0, "likes": 260, "comments": 14, "clicks": 0, "posted_at": "2026-12-07T12:00:00Z", "status": "posted", "product": "mini"}
+  ],
+  "calendar": [
+    {"id": "yt:cinematic-mini-tour", "channel": "youtube", "title": "Cinematic mini tour", "status": "posted", "when": "2026-12-10", "product": "mini"},
+    {"id": "plan:shorts-prop", "channel": "youtube", "title": "Short: prop turntable", "status": "planned", "when": "2026-12-15", "product": "prop"},
+    {"id": "plan:x-loar-asset", "channel": "x-loar", "title": "Still of the game asset", "status": "planned", "when": "2026-12-16", "product": "asset"},
+    {"id": "plan:pin-mini", "channel": "pinterest", "title": "Pin the mini render", "status": "planned", "when": "2026-12-17", "product": "mini"}
+  ],
+  "links": [
+    {"code": "loar-yt-mini", "channel": "youtube", "content_id": "yt:cinematic-mini-tour", "product": "mini", "target": "/shop?utm_source=youtube&utm_medium=social&utm_campaign=mini&utm_content=yt%3Acinematic-mini-tour"}
+  ]
+}

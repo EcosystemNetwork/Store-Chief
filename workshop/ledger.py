@@ -24,6 +24,7 @@ TYPES = (
     "blocker",
     "todo",
     "ad",
+    "click",
 )
 MONEY_IN = ("sale", "tip", "membership")
 SOURCES = ("api", "webhook", "email", "csv", "manual", "native", "fixture")
@@ -69,6 +70,8 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
         ("shipping_cost", "REAL"),
         ("ad_spend", "REAL"),
         ("tax_set_aside", "REAL"),
+        ("channel", "TEXT"),
+        ("content_id", "TEXT"),
     ):
         if name not in cols:
             conn.execute(f"ALTER TABLE events ADD COLUMN {name} {ddl}")
@@ -116,8 +119,8 @@ def record(event: dict, path: str | Path | None = None) -> bool:
             """
             INSERT OR IGNORE INTO events
               (store_id, type, amount, currency, fee, timestamp, external_id, source, title, status, payload,
-               workspace_id, cogs, shipping_cost, ad_spend, tax_set_aside)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               workspace_id, cogs, shipping_cost, ad_spend, tax_set_aside, channel, content_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 store_id,
@@ -136,6 +139,8 @@ def record(event: dict, path: str | Path | None = None) -> bool:
                 _num(event.get("shipping_cost")),
                 _num(event.get("ad_spend")),
                 _num(event.get("tax_set_aside")),
+                (str(event.get("channel")).strip()[:40] if event.get("channel") else None),
+                (str(event.get("content_id")).strip()[:80] if event.get("content_id") else None),
             ),
         )
         return cursor.rowcount == 1
@@ -212,6 +217,8 @@ def _public(row: sqlite3.Row) -> dict:
         "shipping_cost": row["shipping_cost"],
         "ad_spend": row["ad_spend"],
         "tax_set_aside": row["tax_set_aside"],
+        "channel": row["channel"],
+        "content_id": row["content_id"],
     }
 
 
@@ -250,6 +257,26 @@ def summary(
             bucket["payouts"] = round(bucket["payouts"] + row["amount"], 2)
         if row["cogs"]:
             bucket["cogs"] = round(bucket["cogs"] + row["cogs"], 2)
+    by_channel: dict[str, dict] = {}
+    by_content: dict[str, dict] = {}
+    for row in rows:
+        if row["type"] in MONEY_IN and row.get("channel") and row["amount"] is not None:
+            bucket = by_channel.setdefault(row["channel"], {"channel": row["channel"], "sales": 0.0, "orders": 0})
+            bucket["sales"] = round(bucket["sales"] + row["amount"], 2)
+            bucket["orders"] += 1
+        if row.get("content_id"):
+            piece = by_content.setdefault(
+                row["content_id"],
+                {"content_id": row["content_id"], "channel": row.get("channel") or "", "title": row["title"], "sales": 0.0, "orders": 0, "clicks": 0},
+            )
+            if row["type"] in MONEY_IN and row["amount"] is not None:
+                piece["sales"] = round(piece["sales"] + row["amount"], 2)
+                piece["orders"] += 1
+                piece["title"] = row["title"]
+                if row.get("channel"):
+                    piece["channel"] = row["channel"]
+            if row["type"] == "click":
+                piece["clicks"] += int(row["amount"] or 1)
     profit = round(sales - fees - refunds - cogs - shipping - ads - tax, 2)
     sample = any(row["source"] == "fixture" for row in rows)
     return {
@@ -267,6 +294,8 @@ def summary(
         "profit": profit,
         "events": len(rows),
         "by_store": sorted(by_store.values(), key=lambda item: item["sales"], reverse=True),
+        "by_channel": sorted(by_channel.values(), key=lambda item: item["sales"], reverse=True),
+        "by_content": sorted(by_content.values(), key=lambda item: item["sales"], reverse=True),
         "todos": [row for row in rows if row["type"] in {"todo", "blocker"} and row["status"] != "done"],
     }
 

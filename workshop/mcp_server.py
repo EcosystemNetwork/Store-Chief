@@ -665,6 +665,82 @@ def tool_import_csv(arguments: dict) -> dict:
     return result
 
 
+def tool_get_social_summary(arguments: dict) -> dict:
+    from workshop.social import board, brief_lines
+
+    workspace_id = _workspace(arguments)
+    report = board(workspace_id=workspace_id)
+    report.update(brief_lines(workspace_id=workspace_id))
+    report["posted"] = False
+    return report
+
+
+def tool_list_top_content(arguments: dict) -> dict:
+    from workshop.social import top_content
+
+    workspace_id = _workspace(arguments)
+    try:
+        limit = max(1, min(int(arguments.get("limit") or 8), 20))
+    except (TypeError, ValueError) as exc:
+        raise ToolError("limit must be a number") from exc
+    return top_content(workspace_id=workspace_id, limit=limit)
+
+
+def tool_build_tracked_link(arguments: dict) -> dict:
+    from workshop.social import SocialError, build_tracked_link
+
+    workspace_id = _workspace(arguments)
+    try:
+        return build_tracked_link(
+            _clip(arguments.get("channel"), 40),
+            _clip(arguments.get("product"), 40),
+            _clip(arguments.get("content_id"), 80),
+            _clip(arguments.get("destination") or "shop", 40),
+            workspace_id=workspace_id,
+        )
+    except SocialError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def tool_draft_post(arguments: dict) -> dict:
+    from workshop.social import SocialError, draft_post
+
+    workspace_id = _workspace(arguments)
+    try:
+        return draft_post(
+            _clip(arguments.get("channel") or "youtube", 40),
+            _clip(arguments.get("product") or "mini", 80),
+            workspace_id=workspace_id,
+        )
+    except SocialError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def tool_draft_video_metadata(arguments: dict) -> dict:
+    from workshop.social import SocialError, draft_video_metadata
+
+    workspace_id = _workspace(arguments)
+    try:
+        return draft_video_metadata(_clip(arguments.get("product") or "mini", 80), workspace_id=workspace_id)
+    except SocialError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def tool_get_content_calendar(arguments: dict) -> dict:
+    from workshop.social import content_calendar
+
+    return content_calendar(workspace_id=_workspace(arguments))
+
+
+def tool_post_content(arguments: dict) -> dict:
+    workspace_id = _workspace(arguments)
+    channel = _clip(arguments.get("channel"), 40)
+    title = _clip(arguments.get("title"), 160)
+    if not channel or not title:
+        raise ToolError("channel and title are required")
+    return _pending("post_content", workspace_id, f"post “{title}” on {channel}", {"channel": channel, "title": title})
+
+
 def tool_ask_chief(arguments: dict) -> dict:
     workspace_id = _workspace(arguments)
     question = _clip(arguments.get("question"), 300)
@@ -897,6 +973,70 @@ TOOLS: list[dict] = [
             ["question"],
         ),
         "handler": tool_ask_chief,
+    },
+    {
+        "name": "get_social_summary",
+        "description": "Followers, growth, cadence, and which post drove sales for the workspace. Sample data until the social environment is connected. Nothing is posted.",
+        "inputSchema": _schema({}),
+        "handler": tool_get_social_summary,
+    },
+    {
+        "name": "list_top_content",
+        "description": "Top posts and videos by revenue, then views. Includes watch time when the row is a YouTube video.",
+        "inputSchema": _schema({"limit": {"type": "integer", "description": "How many rows. Default 8."}}),
+        "handler": tool_list_top_content,
+    },
+    {
+        "name": "build_tracked_link",
+        "description": "Build a UTM link and a short code for a product on the LOAR shop or a known marketplace URL. Does not post the link.",
+        "inputSchema": _schema(
+            {
+                "channel": {"type": "string", "description": "Channel id, such as youtube or x-loar."},
+                "product": {"type": "string", "description": "Product id, such as mini."},
+                "content_id": {"type": "string", "description": "Optional post or video id."},
+                "destination": {"type": "string", "description": "shop, or a store id such as cults3d. Defaults to shop."},
+            },
+            ["channel", "product"],
+        ),
+        "handler": tool_build_tracked_link,
+    },
+    {
+        "name": "draft_post",
+        "description": "Draft a social post for a channel and a product. The draft is not posted.",
+        "inputSchema": _schema(
+            {
+                "channel": {"type": "string", "description": "Channel id, such as youtube or x-loar."},
+                "product": {"type": "string", "description": "Product to feature."},
+            },
+            ["channel", "product"],
+        ),
+        "handler": tool_draft_post,
+    },
+    {
+        "name": "draft_video_metadata",
+        "description": "Draft a YouTube title, description, and Shorts script, plus the weekly content plan. Nothing is uploaded.",
+        "inputSchema": _schema(
+            {"product": {"type": "string", "description": "Product to feature. Defaults to mini."}},
+        ),
+        "handler": tool_draft_video_metadata,
+    },
+    {
+        "name": "get_content_calendar",
+        "description": "Planned and posted content across channels, with the product each item features. Posting still requires approval.",
+        "inputSchema": _schema({}),
+        "handler": tool_get_content_calendar,
+    },
+    {
+        "name": "post_content",
+        "description": "Ask to publish a post or video. Does not post. Returns a pending approval id. approve_action with confirm true still does not post in demo mode.",
+        "inputSchema": _schema(
+            {
+                "channel": {"type": "string"},
+                "title": {"type": "string"},
+            },
+            ["channel", "title"],
+        ),
+        "handler": tool_post_content,
     },
 ]
 

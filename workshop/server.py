@@ -54,6 +54,8 @@ MANDATES = {
     "payments": "Stripe Checkout. Demo mode does not charge a card.",
     "model-gateway": "The only process allowed to call the model.",
     "mcp": "Grok Bot calls this desk. The bearer token is compared and never logged.",
+    "social": "Reads YouTube, X, TikTok, Meta, Pinterest, and Discord. Does not post.",
+    "content": "Drafts posts, titles, descriptions, and a weekly plan. Nothing is posted.",
 }
 
 
@@ -350,7 +352,41 @@ class DeskHandler(BaseHTTPRequestHandler):
             for store in load_stores():
                 if store.get("blockers"):
                     blockers.append(f"{store['platform']}: {store['blockers'][0]}")
-            self._json(200, daily_brief(blockers))
+            payload = daily_brief(blockers)
+            from workshop.social import brief_lines
+
+            payload.update(brief_lines())
+            self._json(200, payload)
+            return
+        if path == "/api/social":
+            from workshop.social import board, content_calendar, top_content
+
+            self._json(
+                200,
+                {
+                    "board": board(),
+                    "top": top_content(),
+                    "calendar": content_calendar(),
+                    "channels": [
+                        {"id": item["id"], "name": item["name"], "source": item["source"]}
+                        for item in PLATFORMS
+                        if item["id"] in {"youtube", "x", "tiktok", "instagram", "facebook", "pinterest", "discord", "patreon", "kofi"}
+                    ],
+                },
+            )
+            return
+        if path.startswith("/r/"):
+            from workshop.social import record_click
+
+            link = record_click(path[len("/r/") :])
+            if link is None:
+                self._json(404, {"error": "Unknown link"})
+                return
+            self.send_response(302)
+            self.send_header("Location", link["target"])
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
         if path.startswith("/brand/"):
             name = path[len("/brand/") :]
@@ -394,6 +430,12 @@ class DeskHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/mcp":
             self._mcp_post()
+            return
+        if path == "/api/social/link":
+            self._social_link()
+            return
+        if path == "/api/social/draft":
+            self._social_draft()
             return
         if path == "/api/checkout":
             self._checkout()
@@ -504,12 +546,54 @@ class DeskHandler(BaseHTTPRequestHandler):
         except CommerceError as exc:
             self._json(400, {"error": str(exc)})
             return
-        self._record_native(order)
+        self._record_native(order, str(payload.get("link") or ""))
         self._json(200, {"order": order, "charged": False})
 
-    def _record_native(self, order: dict) -> None:
+    def _social_link(self) -> None:
+        from workshop.social import SocialError, build_tracked_link
+
+        payload = self._read_json(2000)
+        if payload is None:
+            return
+        try:
+            link = build_tracked_link(
+                str(payload.get("channel") or ""),
+                str(payload.get("product") or ""),
+                str(payload.get("content_id") or ""),
+                str(payload.get("destination") or "shop"),
+            )
+        except SocialError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, link)
+
+    def _social_draft(self) -> None:
+        from workshop.social import SocialError, draft_post, draft_video_metadata
+
+        payload = self._read_json(2000)
+        if payload is None:
+            return
+        kind = str(payload.get("kind") or "post")
+        try:
+            if kind == "video":
+                draft = draft_video_metadata(str(payload.get("product") or "mini"))
+            else:
+                draft = draft_post(str(payload.get("channel") or "youtube"), str(payload.get("product") or "mini"))
+        except SocialError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, draft)
+
+    def _record_native(self, order: dict, link_code: str = "") -> None:
         stamp = datetime.fromtimestamp(order["created"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         title = order["lines"][0]["title"] if order.get("lines") else order["id"]
+        extra = {}
+        if link_code:
+            from workshop.social import lookup_link
+
+            found = lookup_link(link_code)
+            if found:
+                extra = {"channel": found["channel"], "content_id": found["content_id"]}
         try:
             ledger_record(
                 {
@@ -523,6 +607,7 @@ class DeskHandler(BaseHTTPRequestHandler):
                     "source": "native",
                     "title": title,
                     "status": order["status"],
+                    **extra,
                 }
             )
         except (OSError, ValueError):

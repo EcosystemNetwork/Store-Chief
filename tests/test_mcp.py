@@ -43,6 +43,13 @@ REQUIRED = {
     "add_manual_entry",
     "import_csv",
     "ask_chief",
+    "get_social_summary",
+    "list_top_content",
+    "build_tracked_link",
+    "draft_post",
+    "draft_video_metadata",
+    "get_content_calendar",
+    "post_content",
 }
 
 

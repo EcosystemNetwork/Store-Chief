@@ -50,6 +50,25 @@ POLICY: dict[str, tuple[str, ...]] = {
     ),
     # Compared to the MCP bearer header. Never written to the ledger or a log.
     "mcp": ("STORE_CHIEF_MCP_TOKEN",),
+    # 1Password Environment social. Create it before the service account.
+    "social": (
+        "YOUTUBE_API_KEY",
+        "YOUTUBE_OAUTH_TOKEN",
+        "X_BEARER_TOKEN",
+        "TIKTOK_ACCESS_TOKEN",
+        "META_ACCESS_TOKEN",
+        "PINTEREST_ACCESS_TOKEN",
+        "DISCORD_BOT_TOKEN",
+    ),
+    "content": (
+        "YOUTUBE_API_KEY",
+        "YOUTUBE_OAUTH_TOKEN",
+        "X_BEARER_TOKEN",
+        "TIKTOK_ACCESS_TOKEN",
+        "META_ACCESS_TOKEN",
+        "PINTEREST_ACCESS_TOKEN",
+        "DISCORD_BOT_TOKEN",
+    ),
 }
 
 # Observed so a leaked service-account token is caught even though no agent receives it.
