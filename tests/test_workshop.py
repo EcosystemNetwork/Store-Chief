@@ -627,6 +627,14 @@ class CommerceTests(unittest.TestCase):
             self.assertFalse(payload["charged"])
             self.assertEqual(payload["order"]["status"], "fulfilled")
             self.assertNotIn("wksec_", json.dumps(payload))
+            self.assertNotIn("ada@example.com", json.dumps(payload))
+            forged = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/orders",
+                headers={"x-cursor-identity": "not-a-signed-viewer"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(forged)
+            self.assertEqual(caught.exception.code, 401)
             download = payload["order"]["downloads"][0]["path"]
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{download}") as response:
                 self.assertIn(b"DRAFT", response.read())

@@ -252,8 +252,34 @@ class DeskHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         return
 
+    def _guard(self, path: str) -> bool:
+        """Reject callers the desk cannot identify. /mcp keeps its bearer check."""
+        if path == "/mcp" or path == "/api/kofi":
+            return False
+        if not (path.startswith("/api/") or path == "/mcp-desk"):
+            return False
+        if path in {"/api/mcp/desk", "/mcp-desk"}:
+            from workshop.mcp_server import authorized
+
+            if authorized(self.headers):
+                return False
+        from workshop.identity_gate import viewer_verified
+
+        if viewer_verified(self.headers):
+            return False
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = 0
+        if length > 0:
+            self.rfile.read(min(length, 262_144))
+        self._json(401, {"error": "Unauthorized"})
+        return True
+
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if self._guard(path):
+            return
         if path == "/mcp":
             self._mcp("GET", b"")
             return
@@ -333,7 +359,7 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._json(200, snapshot())
             return
         if path == "/api/orders":
-            self._json(200, {"orders": list_orders()})
+            self._json(200, {"orders": [_order_public(order) for order in list_orders()]})
             return
         if path == "/api/workspaces":
             self._json(200, {"workspaces": [{"id": key, **value} for key, value in WORKSPACES.items()]})
@@ -460,6 +486,8 @@ class DeskHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if self._guard(path):
+            return
         if path == "/mcp":
             self._mcp_post()
             return
@@ -579,7 +607,7 @@ class DeskHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": str(exc)})
             return
         self._record_native(order, str(payload.get("link") or ""))
-        self._json(200, {"order": order, "charged": False})
+        self._json(200, {"order": _order_public(order), "charged": False})
 
     def _brand(self, path: str) -> None:
         from workshop.brands import compare_brands, brand_dashboard, list_brands
@@ -813,7 +841,7 @@ class DeskHandler(BaseHTTPRequestHandler):
         except CommerceError as exc:
             self._json(400, {"error": str(exc)})
             return
-        self._json(200, {"order": order, "charged": False})
+        self._json(200, {"order": _order_public(order), "charged": False})
 
     def _store(self, path: str) -> None:
         parts = path.split("/")
@@ -904,6 +932,15 @@ class DeskHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+
+def _order_public(order: dict) -> dict:
+    """Drop the buyer email. The desk does not hand it back out."""
+    item = json.loads(json.dumps(order))
+    customer = item.get("customer")
+    if isinstance(customer, dict):
+        customer.pop("email", None)
+    return item
 
 
 def main() -> None:

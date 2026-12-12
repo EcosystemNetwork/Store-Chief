@@ -395,7 +395,7 @@
     orders.forEach((order) => {
       const card = el("article", "panel");
       card.append(el("h3", null, order.id + " · " + order.status));
-      card.append(el("p", null, (order.customer && order.customer.email) || ""));
+      card.append(el("p", "muted", "Buyer email stays off this desk."));
       card.append(el("p", "muted", "Total " + money(order.total) + ". Charged: no."));
       if (order.status !== "refunded") {
         const button = el("button", "text-button", "Refund test order");
