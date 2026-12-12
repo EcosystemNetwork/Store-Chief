@@ -13,7 +13,11 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from workshop.brief import clean_brief
+from datetime import datetime, timezone
+
 from workshop.commerce import CommerceError, daily_brief, get_order, list_orders, place_order, quote, refund, resolve_download, snapshot
+from workshop.connectors import PLATFORM_SOURCE, accept_kofi, import_csv
+from workshop.ledger import ensure_sample, query as ledger_query, record as ledger_record, record_many, summary as ledger_summary
 from workshop.config import DEFAULT_BRIEF, MARGIN_FLOOR, POLICY, runs_root
 from workshop.payments import collect_demo_payment
 from workshop.listings import draft_listing, store_brief
@@ -314,6 +318,9 @@ class DeskHandler(BaseHTTPRequestHandler):
         if path == "/api/orders":
             self._json(200, {"orders": list_orders()})
             return
+        if path == "/api/ledger" or path.startswith("/api/ledger"):
+            self._ledger(path)
+            return
         if path == "/api/brief":
             blockers = []
             for store in load_stores():
@@ -363,6 +370,15 @@ class DeskHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/checkout":
             self._checkout()
+            return
+        if path == "/api/ledger/manual":
+            self._ledger_manual()
+            return
+        if path == "/api/ledger/csv":
+            self._ledger_csv()
+            return
+        if path == "/api/kofi":
+            self._kofi()
             return
         if path.startswith("/api/orders/") and path.endswith("/refund"):
             order_id = path[len("/api/orders/") : -len("/refund")]
@@ -451,7 +467,92 @@ class DeskHandler(BaseHTTPRequestHandler):
         except CommerceError as exc:
             self._json(400, {"error": str(exc)})
             return
+        self._record_native(order)
         self._json(200, {"order": order, "charged": False})
+
+    def _record_native(self, order: dict) -> None:
+        stamp = datetime.fromtimestamp(order["created"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        title = order["lines"][0]["title"] if order.get("lines") else order["id"]
+        try:
+            ledger_record(
+                {
+                    "store_id": "store-chief",
+                    "type": "sale",
+                    "amount": order["total"],
+                    "currency": "USD",
+                    "fee": 0,
+                    "timestamp": stamp,
+                    "external_id": order["id"],
+                    "source": "native",
+                    "title": title,
+                    "status": order["status"],
+                }
+            )
+        except (OSError, ValueError):
+            return
+
+    def _ledger(self, path: str) -> None:
+        ensure_sample()
+        params = {}
+        for part in urlparse(self.path).query.split("&"):
+            if "=" not in part:
+                continue
+            key, value = part.split("=", 1)
+            params[unquote(key)] = unquote(value)
+        store_id = params.get("store") or None
+        kind = params.get("type") or None
+        since = params.get("since") or None
+        until = params.get("until") or None
+        names = {store["id"]: store["platform"] for store in load_stores()}
+        names["store-chief"] = "Store Chief"
+        if "summary" in path:
+            data = ledger_summary(store_id=store_id, since=since, until=until)
+            for row in data["by_store"]:
+                row["platform"] = names.get(row["store_id"], row["store_id"])
+            data["sources"] = PLATFORM_SOURCE
+            self._json(200, data)
+            return
+        events = ledger_query(store_id=store_id, kind=kind, since=since, until=until)
+        for event in events:
+            event["platform"] = names.get(event["store_id"], event["store_id"])
+        self._json(200, {"events": events, "sources": PLATFORM_SOURCE})
+
+    def _ledger_manual(self) -> None:
+        payload = self._read_json(4000)
+        if payload is None:
+            return
+        payload["source"] = "manual"
+        try:
+            inserted = ledger_record(payload)
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self._json(200, {"inserted": inserted})
+
+    def _ledger_csv(self) -> None:
+        payload = self._read_json(100_000)
+        if payload is None:
+            return
+        events = import_csv(str(payload.get("csv") or ""))
+        for event in events:
+            event["source"] = "csv"
+        self._json(200, record_many(events))
+
+    def _kofi(self) -> None:
+        payload = self._read_json(8000)
+        if payload is None:
+            return
+        raw = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        event = accept_kofi(json.dumps(raw), os.environ.get("KOFI_VERIFICATION_TOKEN", ""))
+        if event is None:
+            self._json(401, {"error": "Ko-fi webhook was rejected"})
+            return
+        try:
+            ledger_record(event)
+        except ValueError:
+            self._json(400, {"error": "Ko-fi webhook was rejected"})
+            return
+        self._json(200, {"ok": True, "type": event["type"]})
 
     def _refund(self, order_id: str) -> None:
         if _limited():

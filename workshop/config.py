@@ -27,6 +27,27 @@ POLICY: dict[str, tuple[str, ...]] = {
     "ops": ("ORDER_WEBHOOK_SECRET",),
     "payments": ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"),
     "model-gateway": ("XAI_API_KEY",),
+    # 1Password Environments. Create these before the service account.
+    "research": ("XAI_API_KEY",),
+    "listings": (
+        "ETSY_KEYSTRING",
+        "ETSY_ACCESS_TOKEN",
+        "EBAY_CLIENT_ID",
+        "EBAY_CLIENT_SECRET",
+        "GUMROAD_ACCESS_TOKEN",
+        "CULTS3D_API_KEY",
+        "MYMINIFACTORY_ACCESS_TOKEN",
+    ),
+    "tracker": (
+        "KOFI_VERIFICATION_TOKEN",
+        "PATREON_ACCESS_TOKEN",
+        "PATREON_CLIENT_ID",
+        "PATREON_CLIENT_SECRET",
+        "ETSY_READONLY_ACCESS_TOKEN",
+        "EBAY_READONLY_ACCESS_TOKEN",
+        "GUMROAD_READONLY_ACCESS_TOKEN",
+        "GMAIL_ACCESS_TOKEN",
+    ),
 }
 
 # Observed so a leaked service-account token is caught even though no agent receives it.

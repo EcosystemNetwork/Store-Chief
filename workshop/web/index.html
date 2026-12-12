@@ -48,6 +48,32 @@
       </section>
       <section>
         <div class="section-label row">
+          <span>Activity</span>
+          <span class="muted">Sample rows until a key is connected</span>
+        </div>
+        <div class="totals" id="ledger-totals"></div>
+        <form id="ledger-filters" class="filters">
+          <select id="filter-store" aria-label="Store"><option value="">All stores</option></select>
+          <select id="filter-type" aria-label="Type">
+            <option value="">All types</option>
+            <option>sale</option><option>tip</option><option>membership</option><option>refund</option>
+            <option>payout</option><option>listing</option><option>view</option><option>download</option>
+            <option>message</option><option>review</option><option>blocker</option><option>todo</option>
+          </select>
+          <input id="filter-since" type="date" aria-label="From">
+          <input id="filter-until" type="date" aria-label="To">
+          <button type="submit">Filter</button>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Store</th><th>Sales</th><th>Fees</th><th>Refunds</th><th>Payouts</th></tr></thead>
+            <tbody id="ledger-stores"></tbody>
+          </table>
+        </div>
+        <ol class="log" id="ledger-timeline"></ol>
+      </section>
+      <section>
+        <div class="section-label row">
           <span>LOAR stores</span>
           <span id="sell-block" class="muted"></span>
         </div>
@@ -91,6 +117,21 @@
             <header><h2>Payments</h2><span class="state">Idle</span></header>
             <p>Stripe Checkout in test mode. Demo checkout does not charge a card.</p>
             <div class="chips"><span class="chip">STRIPE_SECRET_KEY</span><span class="chip">STRIPE_WEBHOOK_SECRET</span></div>
+          </article>
+          <article class="seat" data-agent="research">
+            <header><h2>Research</h2><span class="state">Idle</span></header>
+            <p>1Password environment research. Only the model key.</p>
+            <div class="chips"><span class="chip">XAI_API_KEY</span></div>
+          </article>
+          <article class="seat" data-agent="listings">
+            <header><h2>Listings</h2><span class="state">Idle</span></header>
+            <p>Environment listings. Etsy, eBay, Gumroad, Cults3D, MyMiniFactory.</p>
+            <div class="chips"><span class="chip">ETSY_KEYSTRING</span><span class="chip">ETSY_ACCESS_TOKEN</span><span class="chip">EBAY_CLIENT_ID</span><span class="chip">EBAY_CLIENT_SECRET</span><span class="chip">GUMROAD_ACCESS_TOKEN</span><span class="chip">CULTS3D_API_KEY</span><span class="chip">MYMINIFACTORY_ACCESS_TOKEN</span></div>
+          </article>
+          <article class="seat" data-agent="tracker">
+            <header><h2>Tracker</h2><span class="state">Idle</span></header>
+            <p>Environment tracker. Read-only sales, Patreon, Ko-fi, and Gmail.</p>
+            <div class="chips"><span class="chip">KOFI_VERIFICATION_TOKEN</span><span class="chip">PATREON_ACCESS_TOKEN</span><span class="chip">PATREON_CLIENT_ID</span><span class="chip">PATREON_CLIENT_SECRET</span><span class="chip">ETSY_READONLY_ACCESS_TOKEN</span><span class="chip">EBAY_READONLY_ACCESS_TOKEN</span><span class="chip">GUMROAD_READONLY_ACCESS_TOKEN</span><span class="chip">GMAIL_ACCESS_TOKEN</span></div>
           </article>
           <article class="seat gateway" data-agent="model-gateway">
             <header><h2>Model gateway</h2><span class="state">Idle</span></header>

@@ -87,6 +87,39 @@ If a name is missing from the parent environment and `OP_ENVIRONMENT_ID` is set,
 
 The scanner reports `secrets leaked: 0` or the count, plus the secret **names** and which agent output contained them. It does not repeat the values. Any hit is redacted out of the store files before the report is written.
 
+## SETUP: vault LOAR Stores
+
+Create the three Environments before the service account. A service account's environment access is fixed when the account is created, so an environment added later is invisible to it.
+
+Vault **LOAR Stores**, one item per platform. The value never goes in the repo, a dotenv, or the desk log. Load a role with `op run --environment <id> -- …` or the SDK.
+
+| Environment | Process | Names |
+| --- | --- | --- |
+| research | Research | `XAI_API_KEY` only |
+| listings | Listings | `ETSY_KEYSTRING`, `ETSY_ACCESS_TOKEN`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `GUMROAD_ACCESS_TOKEN`, `CULTS3D_API_KEY`, `MYMINIFACTORY_ACCESS_TOKEN` |
+| tracker | Tracker / ops | `KOFI_VERIFICATION_TOKEN`, `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET`, `PATREON_ACCESS_TOKEN`, `ETSY_READONLY_ACCESS_TOKEN`, `EBAY_READONLY_ACCESS_TOKEN`, `GUMROAD_READONLY_ACCESS_TOKEN`, `GMAIL_ACCESS_TOKEN` |
+
+`ETSY_SHOP_ID` and `MYMINIFACTORY_USERNAME` are ids, not secrets. `LOAR` is the MyMiniFactory username.
+
+Checklist, one item in the vault, then the variable in the Environment named above:
+
+1. **xAI** — create a key at the xAI console. Item `xAI`. Put `XAI_API_KEY` in **research**.
+2. **Etsy** — [Etsy Open API v3](https://developers.etsy.com/documentation/) app. The keystring is `ETSY_KEYSTRING` (listings). OAuth token with listing scopes is `ETSY_ACCESS_TOKEN` (listings). A separate token with receipt read scope is `ETSY_READONLY_ACCESS_TOKEN` (tracker). Shop id is `ETSY_SHOP_ID`.
+3. **eBay** — [Sell APIs](https://developer.ebay.com/api-docs/sell/fulfillment/overview.html). App id and cert id are `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` (listings). A user token limited to `sell.fulfillment.readonly` and `sell.finances` is `EBAY_READONLY_ACCESS_TOKEN` (tracker).
+4. **Gumroad** — [Gumroad API](https://gumroad.com/api) access token. `GUMROAD_ACCESS_TOKEN` (listings). A sales-read token, or the same token if Gumroad will not split them, is `GUMROAD_READONLY_ACCESS_TOKEN` (tracker). Do not paste one value into both items unless Gumroad only issues one token; then keep it only in tracker if you are not uploading through the API.
+5. **Cults3D** — GraphQL at `https://cults3d.com/graphql`. Create an API key on Cults. `CULTS3D_API_KEY` (listings). Basic auth username is the public nickname `LOAR`.
+6. **MyMiniFactory** — [API v2](https://www.myminifactory.com/api-doc/index.html) OAuth client, for objects and uploads only. `MYMINIFACTORY_ACCESS_TOKEN` (listings). Sales and payouts are not in that API; they come from email.
+7. **Patreon** — [API v2](https://docs.patreon.com/) client, scopes `campaigns` and `campaigns.members`. `PATREON_CLIENT_ID`, `PATREON_CLIENT_SECRET`, `PATREON_ACCESS_TOKEN` (tracker).
+8. **Ko-fi** — Webhooks page, not a REST API. Copy the verification token to `KOFI_VERIFICATION_TOKEN` (tracker). Point the webhook at `/api/kofi`.
+9. **Gmail** — OAuth client with `gmail.readonly`. `GMAIL_ACCESS_TOKEN` (tracker). Used for Printables, Thangs, Mercari, Unity Asset Store, Creative Market, Fab, CGTrader earnings mail, and MyMiniFactory sale mail.
+10. **Stripe** — test-mode secret key and webhook signing secret. `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` stay on the payments agent, not in these three environments.
+
+```bash
+op run --environment "$OP_ENVIRONMENT_TRACKER" -- python3 -m workshop serve
+```
+
+Demo mode does not need any of these. The ledger shows sample rows, and the leak check still reports `secrets leaked: 0`.
+
 ## Reusing this for a real store
 
 The catalog sits behind `workshop.catalog.load_catalog`.

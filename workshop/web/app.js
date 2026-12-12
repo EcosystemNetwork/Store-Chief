@@ -425,9 +425,88 @@
     }
   }
 
+  function moneyOrDash(value) {
+    return value == null ? "—" : money(value);
+  }
+
+  function renderLedger(summary, events) {
+    const totals = document.querySelector("#ledger-totals");
+    if (totals && summary) {
+      totals.replaceChildren();
+      [["Sales", summary.sales], ["Fees", summary.fees], ["Refunds", summary.refunds], ["Payouts", summary.payouts], ["Net", summary.net]].forEach((pair) => {
+        const cell = el("div");
+        cell.append(el("span", null, pair[0]));
+        cell.append(el("strong", null, money(pair[1] || 0)));
+        totals.append(cell);
+      });
+    }
+    const body = document.querySelector("#ledger-stores");
+    if (body && summary) {
+      body.replaceChildren();
+      (summary.by_store || []).forEach((row) => {
+        const tr = document.createElement("tr");
+        [row.platform || row.store_id, money(row.sales), money(row.fees), money(row.refunds), money(row.payouts)].forEach((text) => {
+          tr.append(el("td", null, String(text)));
+        });
+        body.append(tr);
+      });
+    }
+    const storeSelect = document.querySelector("#filter-store");
+    if (storeSelect && storeSelect.options.length === 1 && summary) {
+      (summary.by_store || []).forEach((row) => {
+        const option = document.createElement("option");
+        option.value = row.store_id;
+        option.textContent = row.platform || row.store_id;
+        storeSelect.append(option);
+      });
+    }
+    const timeline = document.querySelector("#ledger-timeline");
+    if (!timeline) return;
+    timeline.replaceChildren();
+    (events || []).forEach((event) => {
+      const item = el("li");
+      item.append(el("b", null, (event.platform || event.store_id) + " · " + event.type));
+      const bits = [event.timestamp, event.title, event.source];
+      if (event.amount != null) bits.push(money(event.amount));
+      item.append(document.createTextNode(bits.filter(Boolean).join(" · ")));
+      timeline.append(item);
+    });
+  }
+
+  async function loadLedger() {
+    const store = document.querySelector("#filter-store");
+    const kind = document.querySelector("#filter-type");
+    const since = document.querySelector("#filter-since");
+    const until = document.querySelector("#filter-until");
+    const params = new URLSearchParams();
+    if (store && store.value) params.set("store", store.value);
+    if (kind && kind.value) params.set("type", kind.value);
+    if (since && since.value) params.set("since", since.value);
+    if (until && until.value) params.set("until", until.value);
+    const suffix = params.toString() ? "?" + params.toString() : "";
+    try {
+      const summaryResponse = await fetch("/api/ledger/summary" + suffix);
+      const eventsResponse = await fetch("/api/ledger" + suffix);
+      if (summaryResponse.ok && eventsResponse.ok) {
+        renderLedger(await summaryResponse.json(), (await eventsResponse.json()).events);
+      }
+    } catch (error) {
+      /* The ledger needs the desk server. */
+    }
+  }
+
+  const ledgerForm = document.querySelector("#ledger-filters");
+  if (ledgerForm) {
+    ledgerForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      loadLedger();
+    });
+  }
+
   loadStores();
   loadBrief();
   loadOrders();
+  loadLedger();
   setInterval(loadOrders, 4000);
   boot();
 })();

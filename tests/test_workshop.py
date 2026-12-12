@@ -644,5 +644,120 @@ class CommerceTests(unittest.TestCase):
             reset()
 
 
+class LedgerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ledger-")
+        self.path = Path(self.tmp) / "ledger.db"
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_sample_totals_filters_and_dedupe(self):
+        from workshop.ledger import ensure_sample, query, record, summary
+
+        ensure_sample(self.path)
+        first = summary(self.path)
+        self.assertGreater(first["sales"], 0)
+        self.assertGreater(first["fees"], 0)
+        self.assertTrue(first["sample"])
+        again = record(
+            {
+                "store_id": "gumroad",
+                "type": "sale",
+                "amount": 12,
+                "currency": "USD",
+                "fee": 1.2,
+                "timestamp": "2026-12-03T19:22:00Z",
+                "external_id": "fixture:gumroad:sale:1",
+                "source": "fixture",
+                "title": "duplicate",
+            },
+            self.path,
+        )
+        self.assertFalse(again)
+        self.assertEqual(summary(self.path)["sales"], first["sales"])
+        december_sales = query(self.path, store_id="ebay", kind="refund", since="2026-12-09", until="2026-12-09")
+        self.assertEqual(len(december_sales), 1)
+        self.assertEqual(december_sales[0]["amount"], 8)
+
+    def test_email_csv_kofi_and_api_shape(self):
+        from workshop.connectors import (
+            EBAY_ORDERS,
+            ETSY_RECEIPTS,
+            FixtureMailbox,
+            accept_kofi,
+            api_request,
+            import_csv,
+            parse_mailbox,
+            parse_sale_email,
+        )
+        from workshop.ledger import record_many, summary
+        from workshop.secrets import Vault, child_env
+
+        events = parse_mailbox(FixtureMailbox())
+        stores = {event["store_id"] for event in events}
+        self.assertIn("printables", stores)
+        self.assertIn("unity", stores)
+        self.assertIsNone(parse_sale_email({"id": "x", "subject": "Weekly printer tips", "body": "No sale", "date": "2026-12-01T00:00:00Z"}))
+        record_many(events, self.path)
+        record_many(events, self.path)
+        self.assertEqual(summary(self.path)["events"], len(events))
+        imported = import_csv(
+            "store_id,type,amount,currency,fee,timestamp,external_id,title,status\n"
+            "etsy,todo,,, ,2026-12-12T00:00:00Z,csv:etsy:todo:1,Finish payments,open\n"
+        )
+        self.assertEqual(imported[0]["source"], "csv")
+        self.assertFalse(imported[0]["title"].startswith("="))
+        token = "wksec_kofi_token_123456789"
+        event = accept_kofi(
+            json.dumps(
+                {
+                    "verification_token": token,
+                    "type": "Donation",
+                    "amount": "5.00",
+                    "currency": "USD",
+                    "timestamp": "2026-12-06T20:15:00Z",
+                    "kofi_transaction_id": "txn-1",
+                    "message": "hello",
+                }
+            ),
+            token,
+        )
+        self.assertEqual(event["type"], "tip")
+        self.assertNotIn("verification_token", event)
+        self.assertIsNone(accept_kofi(json.dumps({"verification_token": "nope", "type": "Donation", "kofi_transaction_id": "txn-2", "timestamp": "2026-12-06T00:00:00Z"}), token))
+        self.assertIsNone(api_request("etsy", {}))
+        ready = api_request("etsy", {"ETSY_READONLY_ACCESS_TOKEN": "present", "ETSY_SHOP_ID": "123"})
+        self.assertEqual(ready["url"], ETSY_RECEIPTS.format(shop_id="123"))
+        self.assertNotIn("present", json.dumps(ready))
+        self.assertEqual(api_request("ebay", {"EBAY_READONLY_ACCESS_TOKEN": "present"})["url"], EBAY_ORDERS)
+        vault = Vault(
+            {
+                "XAI_API_KEY": "wksec_research_only_123456789",
+                "ETSY_KEYSTRING": "wksec_etsy_keystring_1234567",
+                "ETSY_ACCESS_TOKEN": "wksec_etsy_access_123456789",
+                "GUMROAD_ACCESS_TOKEN": "wksec_gumroad_access_123456",
+                "CULTS3D_API_KEY": "wksec_cults_api_key_12345678",
+                "MYMINIFACTORY_ACCESS_TOKEN": "wksec_mmf_access_1234567890",
+                "EBAY_CLIENT_ID": "wksec_ebay_client_id_1234567",
+                "EBAY_CLIENT_SECRET": "wksec_ebay_client_secret_123",
+                "KOFI_VERIFICATION_TOKEN": "wksec_kofi_token_123456789",
+                "GMAIL_ACCESS_TOKEN": "wksec_gmail_read_1234567890",
+                "PATREON_ACCESS_TOKEN": "wksec_patreon_access_123456",
+                "STRIPE_SECRET_KEY": "wksec_stripe_not_for_tracker_1",
+            },
+            "test",
+        )
+        research = child_env("research", vault, {"WORKSHOP_MODE": "demo"})
+        listings = child_env("listings", vault, {"WORKSHOP_MODE": "demo"})
+        tracker = child_env("tracker", vault, {"WORKSHOP_MODE": "demo"})
+        self.assertEqual(set(research) & set(vault.values), {"XAI_API_KEY"})
+        self.assertIn("ETSY_KEYSTRING", listings)
+        self.assertNotIn("GMAIL_ACCESS_TOKEN", listings)
+        self.assertNotIn("XAI_API_KEY", listings)
+        self.assertIn("GMAIL_ACCESS_TOKEN", tracker)
+        self.assertIn("KOFI_VERIFICATION_TOKEN", tracker)
+        self.assertNotIn("ETSY_KEYSTRING", tracker)
+        self.assertNotIn("STRIPE_SECRET_KEY", tracker)
+
+
 if __name__ == "__main__":
     unittest.main()

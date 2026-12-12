@@ -1,0 +1,37 @@
+[
+  {
+    "id": "mail-printables-1",
+    "from": "noreply@printables.com",
+    "subject": "You made a sale on Printables",
+    "date": "2026-12-08T16:12:00Z",
+    "body": "You sold LOAR story-world character mini for $8.00."
+  },
+  {
+    "id": "mail-thangs-1",
+    "from": "noreply@thangs.com",
+    "subject": "Thangs purchase",
+    "date": "2026-12-07T13:00:00Z",
+    "body": "A buyer purchased your model for $8.00."
+  },
+  {
+    "id": "mail-unity-1",
+    "from": "assetstore@unity3d.com",
+    "subject": "Unity Asset Store payout",
+    "date": "2026-12-02T09:00:00Z",
+    "body": "A payout of $24.00 is on the way."
+  },
+  {
+    "id": "mail-cgtrader-1",
+    "from": "noreply@cgtrader.com",
+    "subject": "CGTrader earnings",
+    "date": "2026-12-04T11:40:00Z",
+    "body": "You earned $12.00 from a model sale."
+  },
+  {
+    "id": "mail-noise",
+    "from": "news@example.com",
+    "subject": "Weekly printer tips",
+    "date": "2026-12-04T11:41:00Z",
+    "body": "No sale in this message."
+  }
+]

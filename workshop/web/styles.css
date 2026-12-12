@@ -294,6 +294,10 @@ blockquote {
 .conflict p { margin: 6px 0 0; color: var(--muted); }
 
 .table-wrap { overflow: auto; }
+.filters, .totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; align-items: center; }
+.filters select, .filters input, .filters button { background: #1A1610; color: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.totals div { background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; min-width: 120px; }
+.totals strong { display: block; font-family: Fraunces, serif; font-size: 28px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
