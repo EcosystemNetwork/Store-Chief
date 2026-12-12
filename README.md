@@ -33,6 +33,37 @@ A draft pack for a live or in-progress shop has a title, description, the ten LO
 
 2:00 That report is the launch. The same pipeline is the CLI. `--live` swaps the fixture writer for Grok.
 
+## Grok Bot MCP
+
+Grok Bot connects to Store Chief as a custom MCP connector. The transport is Streamable HTTP.
+
+| | |
+| --- | --- |
+| Path | `/mcp` |
+| Method | `POST` |
+| Header | `Authorization: Bearer <STORE_CHIEF_MCP_TOKEN>` |
+
+The desk page at `/mcp-desk` shows the full URL (this host plus `/mcp`), the tool list, recent calls (tool, time, and ok or error), and pending approvals. It does not show the token. Local stdio, for a client on this machine, is `python3 -m workshop mcp`. Stdio has no bearer header. The HTTP endpoint always requires one.
+
+`STORE_CHIEF_MCP_TOKEN` is a long random string you create and store in 1Password (or pass with `op run`, the 1Password SDK, or the app secret of that name). The desk compares the header to it and never writes the value to a log, the ledger, or a response. The leak meter scans for it. If the name is unset, `/mcp` returns 401.
+
+Draft tools stay drafts. `publish_product`, `issue_refund`, `send_reply`, and `post_listing` return a pending approval id and do not act. `approve_action` requires `confirm: true`. In demo mode that approval still does not send, post, or charge. It reports what would have happened. An uncharged home-shop order can be marked refunded on this desk, with `charged` still false.
+
+### Tonight
+
+1. In Grok Bot, add a custom MCP connector. URL is the published origin plus `/mcp`. Header name `Authorization`, value `Bearer` and the token from 1Password.
+2. Ask: **how did the stores do today?** Grok Bot calls `get_daily_brief`.
+3. Ask it to draft a listing for the Cults3D mini. It calls `draft_listing`. The draft stays a draft.
+4. Ask it to post that listing. It calls `post_listing` and gets a pending approval. Open `/mcp-desk`. The call list shows the tools, and the approval is waiting. Nothing was posted.
+
+### Routines to paste into Grok Bot
+
+**8 AM daily brief.** Every day at 8:00, ask Store Chief how the stores did today. Call `get_daily_brief` and tell me profit, sales, anomalies, and the next step.
+
+**New sale or refund.** Check Store Chief for a sale or a refund since yesterday. Call `list_activity` with type `sale`, then again with type `refund`. If either list has a new row, tell me the store, the amount, and the title. Do not refund anything unless I confirm an approval.
+
+**Monday profit.** On Monday, call `get_profit_summary` with `since` last Monday and `until` last Sunday. Report profit and the per-store breakdown.
+
 ## Run it with no keys
 
 Python 3.11 or newer. No third-party packages.
@@ -78,6 +109,7 @@ Provision these names in that environment:
 | `COMPETITOR_API_KEY` | pricing only | Reserved for a price-intelligence feed. The current quote is a local model. |
 | `ORDER_WEBHOOK_SECRET` | ops only | Reserved for order webhooks. The checklist records the grant, not the value. |
 | `OP_SERVICE_ACCOUNT_TOKEN` | no agent | Optional. The broker can use it for `op run` or the SDK. It is never copied into an agent. |
+| `STORE_CHIEF_MCP_TOKEN` | MCP bearer check only | A long random string you create. Grok Bot sends it as `Authorization: Bearer <token>`. It is not given to research, listings, tracker, or the model gateway. |
 
 `OP_ENVIRONMENT_ID` is the environment id, not a secret, and it is not given to agents.
 
@@ -119,6 +151,7 @@ Checklist, one item in the vault, then the variable in the Environment named abo
 8. **Ko-fi** — Webhooks page, not a REST API. Copy the verification token to `KOFI_VERIFICATION_TOKEN` (tracker). Point the webhook at `/api/kofi`.
 9. **Gmail** — OAuth client with `gmail.readonly`. `GMAIL_ACCESS_TOKEN` (tracker). Used for Printables, Thangs, Mercari, Unity Asset Store, Creative Market, Fab, CGTrader earnings mail, and MyMiniFactory sale mail.
 10. **Stripe** — test-mode secret key and webhook signing secret. `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` stay on the payments agent, not in these three environments.
+11. **Grok Bot** — generate a long random string and store it as `STORE_CHIEF_MCP_TOKEN`. Put it in 1Password and load the desk with `op run`, or set the app secret of the same name. Do not paste the value into chat, a log, or the repo. Grok Bot's custom connector sends `Authorization: Bearer <that token>` to `/mcp`.
 
 ```bash
 op run --environment "$OP_ENVIRONMENT_TRACKER" -- python3 -m workshop serve

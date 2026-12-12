@@ -48,6 +48,8 @@ POLICY: dict[str, tuple[str, ...]] = {
         "GUMROAD_READONLY_ACCESS_TOKEN",
         "GMAIL_ACCESS_TOKEN",
     ),
+    # Compared to the MCP bearer header. Never written to the ledger or a log.
+    "mcp": ("STORE_CHIEF_MCP_TOKEN",),
 }
 
 # Observed so a leaked service-account token is caught even though no agent receives it.

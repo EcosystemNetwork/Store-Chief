@@ -14,6 +14,7 @@
     <div>
       <p class="eyebrow">Chief of Staff for shop owners</p>
       <h1>Store Chief</h1>
+      <p class="aside-note"><a href="/mcp-desk">Grok Bot MCP</a></p>
       <div class="presets" id="workspace-switch">
         <button type="button" data-workspace="loar">LOAR demo</button>
       </div>
@@ -152,6 +153,11 @@
             <header><h2>Tracker</h2><span class="state">Idle</span></header>
             <p>Environment tracker. Read-only sales, Patreon, Ko-fi, and Gmail.</p>
             <div class="chips"><span class="chip">KOFI_VERIFICATION_TOKEN</span><span class="chip">PATREON_ACCESS_TOKEN</span><span class="chip">PATREON_CLIENT_ID</span><span class="chip">PATREON_CLIENT_SECRET</span><span class="chip">ETSY_READONLY_ACCESS_TOKEN</span><span class="chip">EBAY_READONLY_ACCESS_TOKEN</span><span class="chip">GUMROAD_READONLY_ACCESS_TOKEN</span><span class="chip">GMAIL_ACCESS_TOKEN</span></div>
+          </article>
+          <article class="seat" data-agent="mcp">
+            <header><h2>MCP</h2><span class="state">Idle</span></header>
+            <p>Grok Bot calls /mcp. The bearer token is compared and never logged.</p>
+            <div class="chips"><span class="chip">STORE_CHIEF_MCP_TOKEN</span></div>
           </article>
           <article class="seat gateway" data-agent="model-gateway">
             <header><h2>Model gateway</h2><span class="state">Idle</span></header>

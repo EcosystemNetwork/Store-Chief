@@ -84,13 +84,31 @@ def _matrix(vault: Vault, seen_by: dict[str, list[str]]) -> list[dict]:
     return rows
 
 
-def _scan(tagged: list[tuple[str, str]], store_dir: Path, vault: Vault) -> list[dict]:
+def _covered(vault: Vault) -> dict[str, str]:
+    """Values to scan and redact.
+
+    The live MCP token stays in the parent process for the bearer check. It is
+    not copied into another agent's environment. The demo sentinel is kept too,
+    under a second key, so a leaked sentinel still counts.
+    """
+    values = dict(vault.values)
+    token = (os.environ.get("STORE_CHIEF_MCP_TOKEN") or "").strip()
+    if not token:
+        return values
+    sentinel = values.get("STORE_CHIEF_MCP_TOKEN")
+    values["STORE_CHIEF_MCP_TOKEN"] = token
+    if sentinel and sentinel != token:
+        values["STORE_CHIEF_MCP_SENTINEL"] = sentinel
+    return values
+
+
+def _scan(tagged: list[tuple[str, str]], store_dir: Path, values: dict[str, str]) -> list[dict]:
     blobs = list(tagged)
     if store_dir.exists():
         for path in store_dir.rglob("*"):
             if path.is_file() and path.stat().st_size < 1_000_000:
                 blobs.append(("storefront", path.read_text(encoding="utf-8", errors="replace")))
-    return find_leaks(blobs, vault.values)
+    return find_leaks(blobs, values)
 
 
 def _redact_tree(store_dir: Path, values: dict[str, str]) -> None:
@@ -131,6 +149,7 @@ def execute(
     if source not in {"auto", "fixture", "fakestore", "shopify", "loar"}:
         source = "auto"
     vault = load_vault(chosen_mode)
+    covered = _covered(vault)
     if not run_id or not re.fullmatch(r"[a-f0-9]{32}", run_id):
         run_id = uuid.uuid4().hex
     root = (runs_dir or runs_root()).resolve()
@@ -144,7 +163,7 @@ def execute(
     base_extra = {"WORKSHOP_MODE": chosen_mode, "CATALOG_SOURCE": source}
 
     def emit(agent: str, message: str) -> None:
-        event = {"agent": agent, "message": redact(message, vault.values), "secrets": list(POLICY.get(agent, ()))}
+        event = {"agent": agent, "message": redact(message, covered), "secrets": list(POLICY.get(agent, ()))}
         events.append(event)
         if on_event:
             on_event(dict(event))
@@ -162,7 +181,7 @@ def execute(
         if unexpected:
             raise DeskError("An agent observed a secret outside its policy: " + ", ".join(unexpected))
         if not parsed.get("ok"):
-            raise DeskError(redact(str(parsed.get("error") or f"{agent} failed"), vault.values))
+            raise DeskError(redact(str(parsed.get("error") or f"{agent} failed"), covered))
         log = str(parsed.get("log") or "")
         if log:
             emit(agent, log)
@@ -356,10 +375,10 @@ def execute(
         checklist = ops.get("checklist") or []
         order_id = (ops.get("order") or {}).get("id") or ""
     except (DeskError, SecretError, ValueError, OSError) as exc:
-        error = redact(str(exc), vault.values)[:300]
+        error = redact(str(exc), covered)[:300]
         emit("chief", error or "The desk stopped.")
 
-    leaks = _scan(tagged, store_dir, vault)
+    leaks = _scan(tagged, store_dir, covered)
     count = len(leaks)
     line = leak_line(count)
     if error is None:
@@ -374,8 +393,8 @@ def execute(
             signoff = str(signed.get("statement") or signoff_text)
         except (DeskError, SecretError, ValueError, OSError) as exc:
             signoff = signoff_text
-            error = redact(str(exc), vault.values)[:300]
-        extra_leaks = find_leaks(tagged[before:], vault.values)
+            error = redact(str(exc), covered)[:300]
+        extra_leaks = find_leaks(tagged[before:], covered)
         known = {item["name"] for item in leaks}
         for item in extra_leaks:
             if item["name"] not in known:
@@ -386,7 +405,7 @@ def execute(
         if final_line != line:
             signoff = signoff.replace(line, final_line)
             line = final_line
-    _redact_tree(store_dir, vault.values)
+    _redact_tree(store_dir, covered)
     emit("leak-check", line)
 
     public_accepted = []
@@ -436,6 +455,6 @@ def execute(
         "store_path": f"/runs/{run_id}/store/index.html",
         "store_dir": str(store_dir),
     }
-    serial = redact(json.dumps(report, indent=2), vault.values)
+    serial = redact(json.dumps(report, indent=2), covered)
     (run_dir / "report.json").write_text(serial, encoding="utf-8")
     return json.loads(serial)

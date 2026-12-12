@@ -139,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("policy", help="Print which agent may see which secret names")
     sub.add_parser("stores", help="Print LOAR store status and blockers")
     sub.add_parser("build", help="Write a static dist/ snapshot of the demo")
+    sub.add_parser("mcp", help="Speak MCP on stdin and stdout. HTTP clients use /mcp instead.")
 
     args = parser.parse_args(argv)
     if args.cmd == "run":
@@ -153,6 +154,11 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_policy()
     if args.cmd == "build":
         return cmd_build()
+    if args.cmd == "mcp":
+        from workshop.mcp_server import serve_stdio
+
+        serve_stdio()
+        return 0
     return 2
 
 

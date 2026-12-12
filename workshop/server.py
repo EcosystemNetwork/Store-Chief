@@ -53,6 +53,7 @@ MANDATES = {
     "ops": "Writes the launch checklist and a sample order.",
     "payments": "Stripe Checkout. Demo mode does not charge a card.",
     "model-gateway": "The only process allowed to call the model.",
+    "mcp": "Grok Bot calls this desk. The bearer token is compared and never logged.",
 }
 
 
@@ -251,6 +252,19 @@ class DeskHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path == "/mcp":
+            self._mcp("GET", b"")
+            return
+        if path == "/mcp-desk":
+            from workshop.mcp_server import render_desk_page
+
+            self._bytes(200, render_desk_page().encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if path == "/api/mcp/desk":
+            from workshop.mcp_server import desk_snapshot
+
+            self._json(200, desk_snapshot())
+            return
         if path == "/":
             self._file(WEB_ROOT / "index.html", "text/html; charset=utf-8")
             return
@@ -378,6 +392,9 @@ class DeskHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if path == "/mcp":
+            self._mcp_post()
+            return
         if path == "/api/checkout":
             self._checkout()
             return
@@ -660,6 +677,57 @@ class DeskHandler(BaseHTTPRequestHandler):
             return
         content_type = _TYPES.get(target.suffix.lower(), "application/octet-stream")
         self._file(target, content_type)
+
+    def do_DELETE(self) -> None:
+        path = urlparse(self.path).path
+        if path != "/mcp":
+            self._json(404, {"error": "Not found"})
+            return
+        self._mcp("DELETE", b"")
+
+    def do_OPTIONS(self) -> None:
+        path = urlparse(self.path).path
+        if path != "/mcp":
+            self._json(404, {"error": "Not found"})
+            return
+        self._mcp("OPTIONS", b"")
+
+    def _mcp_post(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = -1
+        if length < 0 or length > 262_144:
+            self._mcp_send(
+                400,
+                [],
+                b'{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}',
+            )
+            return
+        raw = self.rfile.read(length) if length else b""
+        self._mcp("POST", raw)
+
+    def _mcp(self, method: str, raw: bytes) -> None:
+        from workshop.mcp_server import handle_http
+
+        status, extra, body = handle_http(method, raw, self.headers)
+        self._mcp_send(status, extra, body)
+
+    def _mcp_send(self, status: int, extra: list, body: bytes) -> None:
+        self.send_response(status)
+        names = {key.lower() for key, _value in extra}
+        for key, value in extra:
+            self.send_header(key, value)
+        if body and "content-type" not in names:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if "cache-control" not in names:
+            self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
 
     def _file(self, path: Path, content_type: str) -> None:
         if not path.is_file():
