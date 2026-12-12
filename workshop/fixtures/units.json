@@ -1,0 +1,43 @@
+{
+  "units": [
+    {"id": "store-chief", "name": "LOAR shop", "kind": "shop", "platform": "Store Chief", "source": "native", "metrics": "Home shop orders are native. There is no separate analytics API."},
+    {"id": "youtube", "name": "YouTube LOAR", "kind": "channel", "platform": "YouTube", "source": "api", "metrics": "Views, watch time, subscribers, and estimated revenue are YouTube Analytics. Thumbnail CTR is the Reporting API reach report. RPM is derived from estimated revenue and views. YPP is required for revenue."},
+    {"id": "x-loar", "name": "X @LOAR_FUN", "kind": "channel", "platform": "X", "source": "api", "metrics": "Impressions, engagement, and followers are X API v2 public metrics. Creator payouts are not in that API."},
+    {"id": "x-bags", "name": "X @GotBagsofCrypto", "kind": "channel", "platform": "X", "source": "api", "metrics": "Same X API v2 metrics as @LOAR_FUN. This account is its own business."},
+    {"id": "tiktok", "name": "TikTok", "kind": "channel", "platform": "TikTok", "source": "api", "metrics": "Views and followers are the Display API and user.info.stats. Creator Rewards are not in any public API."},
+    {"id": "tiktok-shop", "name": "TikTok Shop", "kind": "shop", "platform": "TikTok Shop", "source": "api", "metrics": "Shop orders are the TikTok Shop seller API, separate from the Display API."},
+    {"id": "instagram", "name": "Instagram", "kind": "channel", "platform": "Instagram", "source": "api", "metrics": "Meta Insights for a professional account. A personal account has no insights API."},
+    {"id": "facebook", "name": "Facebook", "kind": "channel", "platform": "Facebook", "source": "api", "metrics": "Graph API Page insights. Ad spend entered here is a cost, not insight revenue."},
+    {"id": "pinterest", "name": "Pinterest", "kind": "channel", "platform": "Pinterest", "source": "api", "metrics": "API v5 pin and user analytics: impressions, saves, outbound clicks, followers."},
+    {"id": "discord", "name": "Discord", "kind": "community", "platform": "Discord", "source": "api", "metrics": "Official guild endpoint returns member counts. Post analytics are manual."},
+    {"id": "patreon", "name": "Patreon", "kind": "community", "platform": "Patreon", "source": "api", "metrics": "Community. Membership income is Patreon API v2, not a storefront."},
+    {"id": "kofi", "name": "Ko-fi", "kind": "community", "platform": "Ko-fi", "source": "webhook", "metrics": "Community. Tips arrive by webhook. Ko-fi has no REST analytics API."}
+  ],
+  "snapshots": [
+    {"unit_id": "youtube", "day": "2026-12-05", "views": 210, "watch_minutes": 70, "ctr": 0.038, "subscribers": 1234, "impressions": 4200, "engagement": 0.06, "rpm": 2.1, "estimated_revenue": 0.44},
+    {"unit_id": "youtube", "day": "2026-12-06", "views": 260, "watch_minutes": 90, "ctr": 0.041, "subscribers": 1242, "impressions": 4800, "engagement": 0.07, "rpm": 2.4, "estimated_revenue": 0.62},
+    {"unit_id": "youtube", "day": "2026-12-07", "views": 300, "watch_minutes": 110, "ctr": 0.044, "subscribers": 1251, "impressions": 5100, "engagement": 0.07, "rpm": 2.6, "estimated_revenue": 0.78},
+    {"unit_id": "youtube", "day": "2026-12-08", "views": 340, "watch_minutes": 120, "ctr": 0.046, "subscribers": 1260, "impressions": 5600, "engagement": 0.08, "rpm": 2.8, "estimated_revenue": 0.95},
+    {"unit_id": "youtube", "day": "2026-12-09", "views": 390, "watch_minutes": 140, "ctr": 0.049, "subscribers": 1268, "impressions": 6100, "engagement": 0.08, "rpm": 3.0, "estimated_revenue": 1.17},
+    {"unit_id": "youtube", "day": "2026-12-10", "views": 480, "watch_minutes": 180, "ctr": 0.052, "subscribers": 1274, "impressions": 7200, "engagement": 0.09, "rpm": 3.4, "estimated_revenue": 1.63},
+    {"unit_id": "youtube", "day": "2026-12-11", "views": 420, "watch_minutes": 150, "ctr": 0.048, "subscribers": 1280, "impressions": 6800, "engagement": 0.08, "rpm": 3.2, "estimated_revenue": 1.34},
+    {"unit_id": "x-loar", "day": "2026-12-09", "views": 0, "watch_minutes": 0, "ctr": null, "subscribers": 628, "impressions": 4100, "engagement": 0.04, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "x-loar", "day": "2026-12-11", "views": 0, "watch_minutes": 0, "ctr": null, "subscribers": 640, "impressions": 5200, "engagement": 0.05, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "x-bags", "day": "2026-12-08", "views": 0, "watch_minutes": 0, "ctr": null, "subscribers": 206, "impressions": 900, "engagement": 0.02, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "x-bags", "day": "2026-12-11", "views": 0, "watch_minutes": 0, "ctr": null, "subscribers": 210, "impressions": 740, "engagement": 0.02, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "tiktok", "day": "2026-12-07", "views": 1400, "watch_minutes": 0, "ctr": null, "subscribers": 860, "impressions": 1400, "engagement": 0.09, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "tiktok", "day": "2026-12-11", "views": 1700, "watch_minutes": 0, "ctr": null, "subscribers": 890, "impressions": 1700, "engagement": 0.08, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "instagram", "day": "2026-12-10", "views": 800, "watch_minutes": 0, "ctr": null, "subscribers": 522, "impressions": 2100, "engagement": 0.05, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "instagram", "day": "2026-12-11", "views": 640, "watch_minutes": 0, "ctr": null, "subscribers": 540, "impressions": 1800, "engagement": 0.04, "rpm": null, "estimated_revenue": null},
+    {"unit_id": "pinterest", "day": "2026-12-11", "views": 300, "watch_minutes": 0, "ctr": 0.02, "subscribers": 150, "impressions": 2400, "engagement": 0.03, "rpm": null, "estimated_revenue": null}
+  ],
+  "entries": [
+    {"store_id": "youtube", "type": "ad_revenue", "amount": 6.93, "timestamp": "2026-12-11T23:00:00Z", "external_id": "fixture:youtube:ad-revenue:week", "source": "fixture", "title": "Sample YouTube estimated revenue, YPP", "status": "sample"},
+    {"store_id": "youtube", "type": "sponsorship", "amount": 40, "timestamp": "2026-12-10T12:00:00Z", "external_id": "fixture:youtube:sponsorship:1", "source": "manual", "title": "Sample sponsorship, entered by hand", "status": "manual"},
+    {"store_id": "youtube", "type": "tool", "amount": 9, "timestamp": "2026-12-01T00:00:00Z", "external_id": "fixture:youtube:tool:edit", "source": "manual", "title": "Sample editing tool", "status": "manual"},
+    {"store_id": "x-loar", "type": "creator_payout", "amount": 6.2, "timestamp": "2026-12-11T08:00:00Z", "external_id": "fixture:x-loar:payout:1", "source": "manual", "title": "Sample X creator payout, not in API v2", "status": "manual"},
+    {"store_id": "tiktok", "type": "creator_payout", "amount": 3.1, "timestamp": "2026-12-11T08:00:00Z", "external_id": "fixture:tiktok:rewards:1", "source": "manual", "title": "Sample TikTok creator reward, not in the Display API", "status": "manual"},
+    {"store_id": "instagram", "type": "contractor", "amount": 22, "timestamp": "2026-12-09T00:00:00Z", "external_id": "fixture:instagram:contractor:1", "source": "manual", "title": "Sample edit, contractor", "status": "manual"},
+    {"store_id": "facebook", "type": "ad_spend", "amount": 18, "timestamp": "2026-12-08T00:00:00Z", "external_id": "fixture:facebook:ad:1", "source": "manual", "title": "Sample Facebook ad spend", "status": "manual"}
+  ]
+}

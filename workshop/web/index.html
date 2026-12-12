@@ -42,6 +42,46 @@
     </aside>
 
     <main>
+      <section id="home">
+        <div class="section-label row">
+          <span>LOAR</span>
+          <span class="muted">Each shop and channel is its own business. Sample analytics.</span>
+        </div>
+        <div class="kpi" id="kpi"></div>
+        <p class="panel" id="unit-insight">The chief compares the units once the ledger loads.</p>
+        <div class="split">
+          <div>
+            <div class="section-label">Revenue and profit</div>
+            <div class="panel chart-card" id="chart-money"></div>
+          </div>
+          <div>
+            <div class="section-label">Top content</div>
+            <div class="panel" id="chart-content"></div>
+          </div>
+        </div>
+        <div class="section-label row">
+          <span>Business units</span>
+          <span class="muted">Click a row. Sort by the column headers.</span>
+        </div>
+        <div class="table-wrap">
+          <table class="units" id="unit-table">
+            <thead>
+              <tr>
+                <th data-sort="name">Unit</th>
+                <th data-sort="kind">Kind</th>
+                <th data-sort="income">Income</th>
+                <th data-sort="costs">Costs</th>
+                <th data-sort="profit">Profit</th>
+                <th data-sort="margin">Margin</th>
+                <th data-sort="audience_growth">Growth</th>
+                <th data-sort="source">Source</th>
+              </tr>
+            </thead>
+            <tbody id="unit-rows"></tbody>
+          </table>
+        </div>
+        <article class="panel" id="unit-detail" hidden></article>
+      </section>
       <section>
         <div class="section-label row">
           <span>Today</span>

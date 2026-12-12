@@ -379,6 +379,7 @@
     node.append(el("p", "muted", "Demo orders: " + (brief.orders || 0) + ". Charged: no."));
     if (brief.drove_sales) node.append(el("p", null, brief.drove_sales));
     if (brief.next_post) node.append(el("p", null, "Next post: " + brief.next_post));
+    if (brief.units && brief.units.line) node.append(el("p", null, brief.units.line));
     (brief.channel_blockers || []).slice(0, 4).forEach((line) => node.append(el("p", null, line)));
   }
 
@@ -723,12 +724,160 @@
     });
   }
 
+  let unitBoard = [];
+  let unitSort = {key: "profit", dir: -1};
+  let selectedUnit = "";
+
+  function marginText(value) {
+    return value == null ? "—" : Math.round(value * 1000) / 10 + "%";
+  }
+
+  function chartMoney(series) {
+    const node = document.querySelector("#chart-money");
+    if (!node) return;
+    const rows = series || [];
+    if (!rows.length) {
+      node.textContent = "No daily rows yet.";
+      return;
+    }
+    const width = 520;
+    const height = 180;
+    const values = rows.flatMap((row) => [row.income || 0, row.profit || 0]);
+    const min = Math.min(0, ...values);
+    const max = Math.max(1, ...values);
+    const span = max - min || 1;
+    const step = width / Math.max(rows.length - 1, 1);
+    function points(key) {
+      return rows.map((row, index) => {
+        const x = Math.round(index * step);
+        const y = Math.round(height - 16 - (((row[key] || 0) - min) / span) * (height - 32));
+        return x + "," + y;
+      }).join(" ");
+    }
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("class", "chart");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Income and profit by day");
+    const income = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    income.setAttribute("points", points("income"));
+    income.setAttribute("class", "line income");
+    const profit = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    profit.setAttribute("points", points("profit"));
+    profit.setAttribute("class", "line profit");
+    svg.append(income, profit);
+    node.replaceChildren(svg);
+    const caption = document.createElement("p");
+    caption.className = "muted";
+    caption.textContent = "Pale line is income. Bright line is profit. " + rows[0].day + " to " + rows[rows.length - 1].day + ".";
+    node.append(caption);
+  }
+
+  function renderUnits() {
+    const body = document.querySelector("#unit-rows");
+    if (!body) return;
+    const rows = unitBoard.slice().sort((a, b) => {
+      const left = a[unitSort.key];
+      const right = b[unitSort.key];
+      if (typeof left === "string" || typeof right === "string") {
+        return String(left || "").localeCompare(String(right || "")) * unitSort.dir;
+      }
+      return ((left || 0) - (right || 0)) * unitSort.dir;
+    });
+    body.replaceChildren();
+    rows.forEach((unit) => {
+      const tr = document.createElement("tr");
+      tr.tabIndex = 0;
+      if (unit.id === selectedUnit) tr.classList.add("is-selected");
+      [unit.name, unit.kind, money(unit.income), money(unit.costs), money(unit.profit), marginText(unit.margin), unit.audience_growth == null ? "—" : String(unit.audience_growth), unit.source].forEach((text) => {
+        tr.append(el("td", null, text));
+      });
+      tr.addEventListener("click", () => openUnit(unit.id));
+      tr.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") openUnit(unit.id);
+      });
+      body.append(tr);
+    });
+  }
+
+  async function openUnit(unitId) {
+    const response = await fetch("/api/units/" + encodeURIComponent(unitId));
+    if (!response.ok) return;
+    const payload = await response.json();
+    selectedUnit = unitId;
+    renderUnits();
+    const node = document.querySelector("#unit-detail");
+    if (!node) return;
+    node.hidden = false;
+    node.replaceChildren();
+    const unit = payload.unit;
+    const pnl = payload.pnl || {};
+    node.append(el("h3", null, unit.name));
+    node.append(el("p", "muted", unit.metrics_note));
+    (payload.metrics || []).forEach((metric) => {
+      const value = metric.value == null ? "—" : String(metric.value);
+      node.append(el("p", null, metric.name + " " + value + " · " + metric.source));
+      node.append(el("p", "muted", metric.note));
+    });
+    node.append(el("p", null, "Sales " + money(pnl.sales || 0) + " · ad revenue " + money(pnl.ad_revenue || 0) + " · sponsorships " + money(pnl.sponsorships || 0) + " · creator payouts " + money(pnl.creator_payouts || 0)));
+    node.append(el("p", null, "Tools " + money(pnl.tools || 0) + " · ads " + money(pnl.ads || 0) + " · contractors " + money(pnl.contractors || 0) + " · goods " + money(pnl.cogs || 0)));
+    node.append(el("p", null, "Profit " + money(unit.profit) + " · margin " + marginText(unit.margin) + " · influenced shop sales " + money(unit.influenced_sales || 0)));
+    node.scrollIntoView({block: "nearest"});
+  }
+
+  async function loadUnits() {
+    try {
+      const response = await fetch("/api/units");
+      if (!response.ok) return;
+      const payload = await response.json();
+      const roll = payload.rollup || {};
+      const kpi = document.querySelector("#kpi");
+      if (kpi) {
+        kpi.replaceChildren();
+        [["Income", money(roll.income)], ["Profit", money(roll.profit)], ["Margin", marginText(roll.margin)], ["Growth", String(roll.audience_growth || 0)]].forEach((pair) => {
+          const card = el("div");
+          card.append(el("span", null, pair[0]));
+          card.append(el("strong", null, pair[1]));
+          kpi.append(card);
+        });
+      }
+      const insight = document.querySelector("#unit-insight");
+      if (insight && payload.insight) insight.textContent = payload.insight.line;
+      chartMoney(payload.series);
+      const top = document.querySelector("#chart-content");
+      if (top) {
+        top.replaceChildren();
+        (payload.top_content || []).forEach((item) => {
+          top.append(el("p", null, item.title + " · " + money(item.sales || 0) + " · " + (item.views || 0) + " views"));
+        });
+      }
+      unitBoard = payload.units || [];
+      renderUnits();
+    } catch (error) {
+      /* The dashboard needs the desk server. */
+    }
+  }
+
+  document.querySelectorAll("#unit-table th").forEach((header) => {
+    header.addEventListener("click", () => {
+      const key = header.getAttribute("data-sort");
+      if (!key) return;
+      unitSort = {key: key, dir: unitSort.key === key ? unitSort.dir * -1 : -1};
+      document.querySelectorAll("#unit-table th").forEach((item) => {
+        const itemKey = item.getAttribute("data-sort");
+        item.setAttribute("aria-sort", itemKey === key ? (unitSort.dir < 0 ? "descending" : "ascending") : "none");
+      });
+      renderUnits();
+    });
+  });
+
   loadStores();
   loadBrief();
   loadOrders();
   loadLedger();
   loadAdvisor();
   loadSocial();
+  loadUnits();
   setInterval(loadOrders, 4000);
   boot();
 })();

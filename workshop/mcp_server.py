@@ -665,6 +665,41 @@ def tool_import_csv(arguments: dict) -> dict:
     return result
 
 
+def tool_list_business_units(arguments: dict) -> dict:
+    from workshop.units import list_business_units, rollup
+
+    workspace_id = _workspace(arguments)
+    board = list_business_units(workspace_id=workspace_id)
+    board["rollup"] = rollup(workspace_id=workspace_id)
+    return board
+
+
+def tool_get_unit_analytics(arguments: dict) -> dict:
+    from workshop.units import unit_analytics
+
+    workspace_id = _workspace(arguments)
+    unit_id = _clip(arguments.get("unit_id"), 40)
+    if not unit_id:
+        raise ToolError("unit_id is required")
+    try:
+        return unit_analytics(unit_id=unit_id, workspace_id=workspace_id)
+    except KeyError as exc:
+        raise ToolError("Unknown business unit") from exc
+
+
+def tool_get_unit_pnl(arguments: dict) -> dict:
+    from workshop.units import unit_pnl
+
+    workspace_id = _workspace(arguments)
+    unit_id = _clip(arguments.get("unit_id"), 40)
+    if not unit_id:
+        raise ToolError("unit_id is required")
+    try:
+        return unit_pnl(unit_id=unit_id, workspace_id=workspace_id)
+    except KeyError as exc:
+        raise ToolError("Unknown business unit") from exc
+
+
 def tool_get_social_summary(arguments: dict) -> dict:
     from workshop.social import board, brief_lines
 
@@ -973,6 +1008,30 @@ TOOLS: list[dict] = [
             ["question"],
         ),
         "handler": tool_ask_chief,
+    },
+    {
+        "name": "list_business_units",
+        "description": "Every shop and channel in the workspace as its own business unit, plus the LOAR roll-up of income, cost, profit, and margin. A shop sale is not counted twice.",
+        "inputSchema": _schema({}),
+        "handler": tool_list_business_units,
+    },
+    {
+        "name": "get_unit_analytics",
+        "description": "Daily analytics for one business unit. Each metric says whether it comes from an API, the YouTube Reporting API, a derived formula, or a manual entry.",
+        "inputSchema": _schema(
+            {"unit_id": {"type": "string", "description": "Unit id, such as youtube, x-loar, or store-chief."}},
+            ["unit_id"],
+        ),
+        "handler": tool_get_unit_analytics,
+    },
+    {
+        "name": "get_unit_pnl",
+        "description": "Profit and loss for one business unit: sales, ad revenue, sponsorships, memberships, tips, affiliate, creator payouts, and costs for tools, ads, contractors, and goods.",
+        "inputSchema": _schema(
+            {"unit_id": {"type": "string", "description": "Unit id, such as youtube or instagram."}},
+            ["unit_id"],
+        ),
+        "handler": tool_get_unit_pnl,
     },
     {
         "name": "get_social_summary",

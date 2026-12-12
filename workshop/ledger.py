@@ -25,6 +25,13 @@ TYPES = (
     "todo",
     "ad",
     "click",
+    "ad_revenue",
+    "sponsorship",
+    "affiliate",
+    "creator_payout",
+    "tool",
+    "contractor",
+    "ad_spend",
 )
 MONEY_IN = ("sale", "tip", "membership")
 SOURCES = ("api", "webhook", "email", "csv", "manual", "native", "fixture")

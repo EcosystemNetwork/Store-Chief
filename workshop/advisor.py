@@ -25,7 +25,10 @@ def brief(path=None, workspace_id: str = "loar") -> dict:
         anomalies.append("Ad spend is eating the margin. Profit is under half of sales.")
     from workshop.social import brief_lines
 
+    from workshop.units import insight
+
     social = brief_lines(path, workspace_id)
+    compared = insight(path, workspace_id)
     name = WORKSPACES.get(workspace_id, {}).get("name", workspace_id)
     todo = totals["todos"][:3]
     next_step = social["next_post"] or (todo[0]["title"] if todo else "Connect a channel or import a CSV.")
@@ -36,10 +39,12 @@ def brief(path=None, workspace_id: str = "loar") -> dict:
             f"Sales ${totals['sales']:.2f}, fees ${totals['fees']:.2f}, goods ${totals['cogs']:.2f}, "
             f"shipping ${totals['shipping']:.2f}, ads ${totals['ads']:.2f}, tax set aside ${totals['tax_set_aside']:.2f}, "
             f"refunds ${totals['refunds']:.2f}. Profit ${totals['profit']:.2f}. "
-            f"Social: {social['drove_sales']} Next post: {next_step}"
+            f"Social: {social['drove_sales']} Next post: {next_step} "
+            f"{compared['line']}"
         ),
         "drove_sales": social["drove_sales"],
         "next_post": social["next_post"],
+        "units": compared,
         "anomalies": anomalies,
         "todos": [item["title"] for item in todo],
         "profit": totals["profit"],

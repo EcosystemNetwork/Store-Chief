@@ -354,9 +354,28 @@ class DeskHandler(BaseHTTPRequestHandler):
                     blockers.append(f"{store['platform']}: {store['blockers'][0]}")
             payload = daily_brief(blockers)
             from workshop.social import brief_lines
+            from workshop.units import insight
 
             payload.update(brief_lines())
+            payload["units"] = insight()
             self._json(200, payload)
+            return
+        if path == "/api/units":
+            from workshop.units import dashboard
+
+            self._json(200, dashboard())
+            return
+        if path.startswith("/api/units/"):
+            from workshop.units import unit_analytics
+
+            unit_id = path[len("/api/units/") :]
+            if not unit_id or "/" in unit_id or len(unit_id) > 40:
+                self._json(404, {"error": "Unknown business unit"})
+                return
+            try:
+                self._json(200, unit_analytics(unit_id=unit_id))
+            except KeyError:
+                self._json(404, {"error": "Unknown business unit"})
             return
         if path == "/api/social":
             from workshop.social import board, content_calendar, top_content
