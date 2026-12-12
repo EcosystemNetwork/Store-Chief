@@ -3,362 +3,205 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Store Chief</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%231c1712' width='32' height='32' rx='6'/%3E%3Cpath d='M8 22V10h4.2c2.7 0 4.3 1.4 4.3 3.6 0 2.3-1.6 3.7-4.3 3.7H11.2V22H8zm3.2-7.2h.8c1.2 0 1.8-.6 1.8-1.6s-.6-1.5-1.8-1.5h-.8v3.1zM18 22l3.2-12H25l3.2 12h-3.3l-.5-2.1h-3.6L20.3 22H18zm3.4-4.6h2.5L22.6 13l-1.2 4.4z' fill='%23f3eadc'/%3E%3C/svg%3E">
+  <title>Store Chief — Overview</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%2313121c' width='32' height='32'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,560;9..144,650&display=swap">
-  <link rel="stylesheet" href="assets/styles.css">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL@20,300,0" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/overview.css">
 </head>
-<body>
-  <header class="top">
+<body class="app">
+  <aside class="sidebar">
     <div>
-      <p class="eyebrow">Chief of Staff for shop owners</p>
-      <h1>Store Chief</h1>
-      <p class="aside-note"><a href="/mcp-desk">Grok Bot MCP</a></p>
-      <div class="presets" id="workspace-switch">
-        <button type="button" data-workspace="loar">LOAR demo</button>
+      <div class="brand">
+        <h1>Store Chief</h1>
+        <p>LOAR</p>
+      </div>
+      <nav class="nav" aria-label="Main">
+        <button type="button" data-page="overview" aria-current="page"><span class="material-symbols-outlined">dashboard</span>Overview</button>
+        <button type="button" data-page="stores"><span class="material-symbols-outlined">storefront</span>Stores</button>
+        <button type="button" data-page="products"><span class="material-symbols-outlined">inventory_2</span>Products</button>
+        <button type="button" data-page="social"><span class="material-symbols-outlined">share</span>Social</button>
+        <button type="button" data-page="agent"><span class="material-symbols-outlined">support_agent</span>Agent desk</button>
+        <button type="button" data-page="settings"><span class="material-symbols-outlined">settings</span>Settings</button>
+      </nav>
+    </div>
+    <div class="foot">
+      <div class="avatar" aria-hidden="true">L</div>
+      <div>
+        <strong>LOAR</strong>
+        <p>Creator workspace</p>
       </div>
     </div>
-    <div class="meter" id="meter" aria-live="polite">
-      <span>Leak check</span>
-      <strong id="leak-count">—</strong>
-      <em id="leak-line">secrets leaked: —</em>
-    </div>
-  </header>
-
-  <div class="layout">
-    <aside>
-      <form id="brief-form">
-        <label for="brief">One-line brief</label>
-        <textarea id="brief" name="brief" maxlength="240" required>LOAR 3D printable minis and game assets</textarea>
-        <button type="submit" id="run-button">Run the desk</button>
-      </form>
-      <div class="presets">
-        <button type="button" data-preset="holiday gifts for gamers under $50">Gamers under $50</button>
-        <button type="button" data-preset="winter jackets under $60">Winter jackets under $60</button>
+  </aside>
+  <div class="shell">
+    <header class="topbar">
+      <h2 class="page-title" id="page-title">Overview</h2>
+      <div class="top-actions">
+        <span class="chip">LOAR</span>
+        <button type="button" class="primary" id="open-add">Add store</button>
       </div>
-      <p class="aside-note" id="mode-note">Demo mode never posts to a marketplace. Secret values stay in memory. Pick a LOAR store, or use the workshop-catalog presets.</p>
-      <p class="error" id="form-error" hidden></p>
-    </aside>
+    </header>
+    <nav class="mobile-nav" aria-label="Sections">
+      <button type="button" data-page="overview">Overview</button>
+      <button type="button" data-page="stores">Stores</button>
+      <button type="button" data-page="products">Products</button>
+      <button type="button" data-page="social">Social</button>
+      <button type="button" data-page="agent">Agent desk</button>
+      <button type="button" data-page="settings">Settings</button>
+    </nav>
 
-    <main>
-      <section id="home">
-        <div class="section-label row">
-          <span>Linked stores <strong id="linked-count">—</strong></span>
-          <button type="button" id="add-store">Add store</button>
-        </div>
-        <form id="add-store-form" class="filters" hidden>
-          <label for="new-platform">Platform</label>
-          <select id="new-platform" required></select>
-          <label for="new-store-name">Store name</label>
-          <input id="new-store-name" maxlength="80" required>
-          <label for="new-store-url">Store URL</label>
-          <input id="new-store-url" type="url" inputmode="url" placeholder="https://" maxlength="200" required>
-          <button type="submit">Save</button>
-          <button type="button" id="cancel-store">Cancel</button>
-          <p class="error" id="add-store-error" hidden></p>
-        </form>
-        <p class="muted" id="add-store-hint" hidden></p>
-        <div class="stores" id="linked-stores"></div>
-        <div class="section-label row">
-          <span id="brand-name">LOAR</span>
-          <span class="muted">Workspace, then brand, then each shop and channel.</span>
-        </div>
-        <form id="range-form" class="filters">
-          <label for="data-mode">Data</label>
-          <select id="data-mode" aria-label="Data">
-            <option value="real" selected>Real</option>
-            <option value="sample">Sample</option>
-          </select>
-          <label><input id="include-personal" type="checkbox"> Include owner accounts in the total</label>
-          <label for="range-since">From</label>
-          <input id="range-since" type="date" value="2026-12-01" aria-label="From">
-          <label for="range-until">To</label>
-          <input id="range-until" type="date" value="2026-12-12" aria-label="To">
-          <button type="submit">Apply</button>
-        </form>
-        <div class="kpi" id="kpi"></div>
-        <div class="split">
+    <section class="page is-on" id="overview" data-title="Overview">
+      <h1 class="sentence" id="headline">You have <span class="num">not connected</span> stores linked, <span class="num">not connected</span> products, and <span class="money">not connected</span> in sales this month.</h1>
+      <p class="lede">Here is everything LOAR sells, in one place.</p>
+      <div class="section">
+        <div class="section-head">
           <div>
-            <div class="section-label">Where the numbers come from</div>
-            <div class="panel" id="source-breakdown"><p class="muted">Audience, engagement, and revenue by unit.</p></div>
+            <h2>Your stores</h2>
+            <p class="explain">Where LOAR sells. Connected means a key is set. A missing count stays not connected.</p>
           </div>
-          <div>
-            <div class="section-label">Brands</div>
-            <div class="panel" id="brand-compare"><p class="muted">LOAR compared with any other brand in the workspace.</p></div>
+          <button type="button" class="ghost" id="open-add-2">Add store</button>
+        </div>
+        <div class="glass" id="store-list"></div>
+      </div>
+      <div class="section">
+        <h2>Your products</h2>
+        <p class="explain">Your best sellers across all stores.</p>
+        <div class="glass" id="best-sellers"></div>
+      </div>
+      <div class="section">
+        <h2>Recent sales</h2>
+        <p class="explain">The latest orders, newest first.</p>
+        <div class="glass" id="recent-sales"></div>
+      </div>
+      <div class="section">
+        <h2>Social and YouTube</h2>
+        <p class="explain">How your audience is growing. Only a saved public snapshot is shown until a channel key is connected.</p>
+        <div class="cards" id="social-cards"></div>
+        <div class="glass empty" id="social-chart" style="margin-top:16px">A weekly view chart needs connected analytics for more than one day.</div>
+      </div>
+      <div class="section">
+        <h2>Agent desk</h2>
+        <p class="explain">Ask your assistant to do store chores. Nothing is posted or charged without your OK.</p>
+        <div class="glass">
+          <form class="ask" id="ask-form">
+            <input id="ask-input" maxlength="300" placeholder="Ask the assistant...">
+            <button class="primary" type="submit">Ask</button>
+          </form>
+          <div class="chips">
+            <button type="button" data-ask="Which stores still need a key?">Which stores still need a key?</button>
+            <button type="button" data-ask="What can you see about LOAR sales?">What can you see about LOAR sales?</button>
           </div>
+          <p class="explain" id="ask-out"></p>
         </div>
-        <p class="panel" id="unit-insight">The chief compares the units once the ledger loads.</p>
-        <div class="split">
-          <div>
-            <div class="section-label">Revenue and profit</div>
-            <div class="panel chart-card" id="chart-money"></div>
-          </div>
-          <div>
-            <div class="section-label">Views</div>
-            <div class="panel chart-card" id="chart-views"></div>
-          </div>
-        </div>
-        <div class="split">
-          <div>
-            <div class="section-label">Top products</div>
-            <div class="panel" id="top-products"></div>
-          </div>
-          <div>
-            <div class="section-label">Top content</div>
-            <div class="panel" id="chart-content"></div>
-          </div>
-        </div>
-        <div class="section-label">Activity</div>
-        <ol class="log" id="brand-timeline"></ol>
-        <div class="section-label row">
-          <span>Business units</span>
-          <span class="muted">Click a row. Sort by the column headers.</span>
-        </div>
-        <div class="table-wrap">
-          <table class="units" id="unit-table">
-            <thead>
-              <tr>
-                <th data-sort="name">Unit</th>
-                <th data-sort="kind">Kind</th>
-                <th data-sort="income">Income</th>
-                <th data-sort="costs">Costs</th>
-                <th data-sort="profit">Profit</th>
-                <th data-sort="margin">Margin</th>
-                <th data-sort="audience_growth">Growth</th>
-                <th data-sort="source">Source</th>
-              </tr>
-            </thead>
-            <tbody id="unit-rows"></tbody>
-          </table>
-        </div>
-        <article class="panel" id="unit-detail" hidden></article>
-      </section>
-      <section>
-        <div class="section-label row">
-          <span>Today</span>
-          <a href="/shop">Open the LOAR shop</a>
-        </div>
-        <div class="panel" id="daily-brief"><p class="muted">The chief's brief loads with the shop.</p></div>
-        <div id="orders"></div>
-      </section>
-      <section>
-        <div class="section-label row">
-          <span>Activity</span>
-          <span class="muted">Sample rows until a key is connected</span>
-        </div>
-        <div class="totals" id="ledger-totals"></div>
-        <form id="ledger-filters" class="filters">
-          <select id="filter-store" aria-label="Store"><option value="">All stores</option></select>
-          <select id="filter-type" aria-label="Type">
-            <option value="">All types</option>
-            <option>sale</option><option>tip</option><option>membership</option><option>refund</option>
-            <option>payout</option><option>listing</option><option>view</option><option>download</option>
-            <option>message</option><option>review</option><option>blocker</option><option>todo</option><option>click</option>
-          </select>
-          <input id="filter-since" type="date" aria-label="From">
-          <input id="filter-until" type="date" aria-label="To">
-          <button type="submit">Filter</button>
-        </form>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Store</th><th>Sales</th><th>Fees</th><th>Refunds</th><th>Payouts</th></tr></thead>
-            <tbody id="ledger-stores"></tbody>
-          </table>
-        </div>
-        <div class="section-label">Revenue from content</div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Channel</th><th>Post or video</th><th>Sales</th><th>Clicks</th></tr></thead>
-            <tbody id="content-revenue"></tbody>
-          </table>
-        </div>
-        <ol class="log" id="ledger-timeline"></ol>
-        <div class="split">
-          <div>
-            <div class="section-label">Listing health</div>
-            <div id="health" class="panel"><p class="muted">Stock and missing listing fields show up here.</p></div>
-          </div>
-          <div>
-            <div class="section-label">Inbox</div>
-            <div id="inbox" class="panel"><p class="muted">Buyer messages and reviews.</p></div>
-          </div>
-        </div>
-        <form id="ask-form" class="filters">
-          <label for="ask">Ask the chief</label>
-          <input id="ask" maxlength="300" placeholder="What is profit?">
-          <button type="submit">Ask</button>
-          <button type="button" id="draft-reply">Draft a reply</button>
-        </form>
-        <div class="panel" id="advisor-out"><p class="muted">Answers stay on this desk. Nothing is posted or sent until you approve a draft, and approval still does not send it.</p></div>
-      </section>
-      <section>
-        <div class="section-label row">
-          <span>Social</span>
-          <span class="muted">Sample until a social key is connected. Drafts stay drafts.</span>
-        </div>
-        <div class="stores" id="social-accounts"></div>
-        <div class="split">
-          <div>
-            <div class="section-label">Top content</div>
-            <div id="social-top" class="panel"><p class="muted">Posts and videos that drove a sale show up here.</p></div>
-          </div>
-          <div>
-            <div class="section-label">Content calendar</div>
-            <div id="social-calendar" class="panel"><p class="muted">Planned and posted pieces, tied to a product.</p></div>
-          </div>
-        </div>
-        <form id="link-form" class="filters">
-          <label for="link-product">Tracked link</label>
-          <input id="link-product" value="mini" maxlength="40">
-          <select id="link-channel" aria-label="Channel">
-            <option value="youtube">YouTube</option>
-            <option value="x-loar">@LOAR_FUN</option>
-            <option value="x-bags">@GotBagsofCrypto</option>
-            <option value="tiktok">TikTok</option>
-            <option value="instagram">Instagram</option>
-            <option value="pinterest">Pinterest</option>
-          </select>
-          <button type="submit">Build link</button>
-          <button type="button" id="draft-post">Draft a post</button>
-          <button type="button" id="draft-video">Draft a video</button>
-        </form>
-        <div class="panel" id="social-out"><p class="muted">A tracked link and a draft stay on this desk. Nothing is posted.</p></div>
-      </section>
-      <section>
-        <div class="section-label row">
-          <span>LOAR stores</span>
-          <span id="sell-block" class="muted"></span>
-        </div>
-        <div class="stores" id="stores"></div>
-        <article class="panel" id="store-detail" hidden></article>
-      </section>
-      <section>
-        <div class="section-label">Who sees which secret name</div>
-        <div class="org" id="org">
-          <article class="seat chief" data-agent="chief">
-            <header><h2>Chief of Staff</h2><span class="state">Idle</span></header>
-            <p>Plans the work, settles price against margin, and signs the launch.</p>
-            <div class="chips"><span class="chip none">no secrets</span></div>
-          </article>
-          <article class="seat" data-agent="demand">
-            <header><h2>Demand</h2><span class="state">Idle</span></header>
-            <p>Turns the brief into an audience, a price cap, and a demand score.</p>
-            <div class="chips"><span class="chip">MARKET_DATA_API_KEY</span></div>
-          </article>
-          <article class="seat" data-agent="sourcing">
-            <header><h2>Sourcing</h2><span class="state">Idle</span></header>
-            <p>Pulls products through the catalog adapter.</p>
-            <div class="chips"><span class="chip">CATALOG_API_KEY</span><span class="chip">SHOPIFY_ADMIN_TOKEN</span></div>
-          </article>
-          <article class="seat" data-agent="pricing">
-            <header><h2>Pricing</h2><span class="state">Idle</span></header>
-            <p>Quotes competitor prices. It does not set the final price.</p>
-            <div class="chips"><span class="chip">COMPETITOR_API_KEY</span></div>
-          </article>
-          <article class="seat" data-agent="builder">
-            <header><h2>Builder</h2><span class="state">Idle</span></header>
-            <p>Writes the static storefront, including the cart.</p>
-            <div class="chips"><span class="chip none">no secrets</span></div>
-          </article>
-          <article class="seat" data-agent="ops">
-            <header><h2>Ops</h2><span class="state">Idle</span></header>
-            <p>Writes the launch checklist and a sample order.</p>
-            <div class="chips"><span class="chip">ORDER_WEBHOOK_SECRET</span></div>
-          </article>
-          <article class="seat" data-agent="payments">
-            <header><h2>Payments</h2><span class="state">Idle</span></header>
-            <p>Stripe Checkout in test mode. Demo checkout does not charge a card.</p>
-            <div class="chips"><span class="chip">STRIPE_SECRET_KEY</span><span class="chip">STRIPE_WEBHOOK_SECRET</span></div>
-          </article>
-          <article class="seat" data-agent="research">
-            <header><h2>Research</h2><span class="state">Idle</span></header>
-            <p>1Password environment research. Only the model key.</p>
-            <div class="chips"><span class="chip">XAI_API_KEY</span></div>
-          </article>
-          <article class="seat" data-agent="listings">
-            <header><h2>Listings</h2><span class="state">Idle</span></header>
-            <p>Environment listings. Etsy, eBay, Gumroad, Cults3D, MyMiniFactory.</p>
-            <div class="chips"><span class="chip">ETSY_KEYSTRING</span><span class="chip">ETSY_ACCESS_TOKEN</span><span class="chip">EBAY_CLIENT_ID</span><span class="chip">EBAY_CLIENT_SECRET</span><span class="chip">GUMROAD_ACCESS_TOKEN</span><span class="chip">CULTS3D_API_KEY</span><span class="chip">MYMINIFACTORY_ACCESS_TOKEN</span></div>
-          </article>
-          <article class="seat" data-agent="tracker">
-            <header><h2>Tracker</h2><span class="state">Idle</span></header>
-            <p>Environment tracker. Read-only sales, Patreon, Ko-fi, and Gmail.</p>
-            <div class="chips"><span class="chip">KOFI_VERIFICATION_TOKEN</span><span class="chip">PATREON_ACCESS_TOKEN</span><span class="chip">PATREON_CLIENT_ID</span><span class="chip">PATREON_CLIENT_SECRET</span><span class="chip">ETSY_READONLY_ACCESS_TOKEN</span><span class="chip">EBAY_READONLY_ACCESS_TOKEN</span><span class="chip">GUMROAD_READONLY_ACCESS_TOKEN</span><span class="chip">GMAIL_ACCESS_TOKEN</span></div>
-          </article>
-          <article class="seat" data-agent="social">
-            <header><h2>Social</h2><span class="state">Idle</span></header>
-            <p>Reads YouTube, X, TikTok, Meta, Pinterest, and Discord. Does not post.</p>
-            <div class="chips"><span class="chip">YOUTUBE_API_KEY</span><span class="chip">YOUTUBE_OAUTH_TOKEN</span><span class="chip">X_BEARER_TOKEN</span><span class="chip">TIKTOK_ACCESS_TOKEN</span><span class="chip">META_ACCESS_TOKEN</span><span class="chip">PINTEREST_ACCESS_TOKEN</span><span class="chip">DISCORD_BOT_TOKEN</span></div>
-          </article>
-          <article class="seat" data-agent="content">
-            <header><h2>Content</h2><span class="state">Idle</span></header>
-            <p>Drafts posts, titles, descriptions, Shorts scripts, and the weekly plan.</p>
-            <div class="chips"><span class="chip">YOUTUBE_API_KEY</span><span class="chip">YOUTUBE_OAUTH_TOKEN</span><span class="chip">X_BEARER_TOKEN</span><span class="chip">TIKTOK_ACCESS_TOKEN</span><span class="chip">META_ACCESS_TOKEN</span><span class="chip">PINTEREST_ACCESS_TOKEN</span><span class="chip">DISCORD_BOT_TOKEN</span></div>
-          </article>
-          <article class="seat" data-agent="mcp">
-            <header><h2>MCP</h2><span class="state">Idle</span></header>
-            <p>Grok Bot calls /mcp. The bearer token is compared and never logged.</p>
-            <div class="chips"><span class="chip">STORE_CHIEF_MCP_TOKEN</span></div>
-          </article>
-          <article class="seat gateway" data-agent="model-gateway">
-            <header><h2>Model gateway</h2><span class="state">Idle</span></header>
-            <p>The only process allowed to call Grok. Demo mode never places the call.</p>
-            <div class="chips"><span class="chip">XAI_API_KEY</span></div>
-          </article>
-        </div>
-      </section>
+      </div>
+    </section>
 
-      <blockquote id="signoff" hidden></blockquote>
+    <section class="page" id="stores" data-title="Stores">
+      <p class="lede">Pick a store to see what it sells.</p>
+      <div class="tabs" id="store-tabs" role="tablist"></div>
+      <div class="glass" id="store-summary"></div>
+      <div class="glass" style="margin-top:16px">
+        <div class="search">
+          <span class="material-symbols-outlined">search</span>
+          <input id="product-search" placeholder="Search products..." aria-label="Search products">
+        </div>
+        <div id="store-products"></div>
+      </div>
+    </section>
 
-      <section class="split">
-        <div>
-          <div class="section-label">Delegation</div>
-          <ol class="log" id="log" aria-live="polite"></ol>
-        </div>
-        <div>
-          <div class="section-label">Research</div>
-          <div class="panel" id="research">
-            <p class="muted">Run a brief to read the niche, the catalog, and the margin decisions.</p>
-          </div>
-        </div>
-      </section>
+    <section class="page" id="products" data-title="Products">
+      <h2>Your products</h2>
+      <p class="explain">Drafts on the home shop, plus any product list a connected store actually returns.</p>
+      <div class="glass" id="all-products"></div>
+    </section>
 
-      <section>
-        <div class="section-label">Price versus margin</div>
-        <div class="conflicts" id="conflicts"></div>
-      </section>
+    <section class="page" id="social" data-title="Social">
+      <h2>Social and YouTube</h2>
+      <p class="explain">Public snapshot numbers only. A channel without a published count stays not connected.</p>
+      <div class="cards" id="social-page-cards"></div>
+      <p class="explain"><a href="/shop">Open the home shop</a></p>
+    </section>
 
-      <section class="split">
-        <div>
-          <div class="section-label">Access matrix</div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Agent</th><th>Policy</th><th>Observed in that process</th></tr>
-              </thead>
-              <tbody id="matrix"></tbody>
-            </table>
-          </div>
-        </div>
-        <div>
-          <div class="section-label">Launch checklist</div>
-          <ul class="checks" id="checks"></ul>
-        </div>
-      </section>
+    <section class="page" id="agent" data-title="Agent desk">
+      <h2>Agent desk</h2>
+      <p class="explain">Nothing is posted or charged without your OK. The tool connection is <a href="/mcp-desk">Grok Bot MCP</a>. Its header name is STORE_CHIEF_MCP_TOKEN. The leak check reads secrets leaked.</p>
+      <div class="glass" id="agent-copy"></div>
+    </section>
 
-      <section>
-        <div class="section-label row">
-          <span>Generated store</span>
-          <a id="store-link" href="#" target="_blank" rel="noopener" hidden>Open store</a>
-        </div>
-        <div class="frame-wrap" id="frame-wrap">
-          <p class="muted" id="frame-empty">The storefront shows up here after the builder finishes.</p>
-          <iframe id="store-frame" title="Generated store" hidden></iframe>
-        </div>
-      </section>
-    </main>
+    <section class="page" id="settings" data-title="Settings">
+      <h2>Settings</h2>
+      <p class="explain">Secret names only. Values stay in 1Password. The leak check reads secrets leaked.</p>
+      <div class="secrets">
+        <span>MARKET_DATA_API_KEY</span>
+        <span>CATALOG_API_KEY</span>
+        <span>SHOPIFY_ADMIN_TOKEN</span>
+        <span>COMPETITOR_API_KEY</span>
+        <span>ORDER_WEBHOOK_SECRET</span>
+        <span>STRIPE_SECRET_KEY</span>
+        <span>STRIPE_WEBHOOK_SECRET</span>
+        <span>XAI_API_KEY</span>
+        <span>ETSY_KEYSTRING</span>
+        <span>ETSY_ACCESS_TOKEN</span>
+        <span>EBAY_CLIENT_ID</span>
+        <span>EBAY_CLIENT_SECRET</span>
+        <span>GUMROAD_ACCESS_TOKEN</span>
+        <span>CULTS3D_API_KEY</span>
+        <span>MYMINIFACTORY_ACCESS_TOKEN</span>
+        <span>KOFI_VERIFICATION_TOKEN</span>
+        <span>PATREON_ACCESS_TOKEN</span>
+        <span>PATREON_CLIENT_ID</span>
+        <span>PATREON_CLIENT_SECRET</span>
+        <span>ETSY_READONLY_ACCESS_TOKEN</span>
+        <span>EBAY_READONLY_ACCESS_TOKEN</span>
+        <span>GUMROAD_READONLY_ACCESS_TOKEN</span>
+        <span>GMAIL_ACCESS_TOKEN</span>
+        <span>STORE_CHIEF_MCP_TOKEN</span>
+        <span>YOUTUBE_API_KEY</span>
+        <span>YOUTUBE_OAUTH_TOKEN</span>
+        <span>X_BEARER_TOKEN</span>
+        <span>TIKTOK_ACCESS_TOKEN</span>
+        <span>META_ACCESS_TOKEN</span>
+        <span>PINTEREST_ACCESS_TOKEN</span>
+        <span>DISCORD_BOT_TOKEN</span>
+        <span>OP_SERVICE_ACCOUNT_TOKEN</span>
+      </div>
+    </section>
   </div>
-  <script src="assets/app.js"></script>
+
+  <div class="modal-back" id="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
+    <div class="modal">
+      <header>
+        <div>
+          <h2 id="add-title">Add a store</h2>
+          <p class="muted">Tell us where you sell. We will show its products and sales here.</p>
+        </div>
+        <button type="button" class="ghost" id="close-add" aria-label="Close">Close</button>
+      </header>
+      <form id="add-form">
+        <div>
+          <label>1. Where do you sell?</label>
+          <div class="tiles" id="platform-tiles"></div>
+        </div>
+        <label>2. Store name
+          <input id="store-name" maxlength="80" required>
+        </label>
+        <label>3. Store link
+          <input id="store-url" type="url" placeholder="https://" maxlength="200" required>
+        </label>
+        <label>4. Key name
+          <input id="key-name" readonly value="">
+        </label>
+        <p class="muted">Don't type your key here. Save it in 1Password under this name.</p>
+        <p class="error" id="add-error" hidden></p>
+      </form>
+      <footer>
+        <button type="button" class="ghost" id="cancel-add">Cancel</button>
+        <button type="submit" class="primary" form="add-form">Add store</button>
+      </footer>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
 </body>
 </html>

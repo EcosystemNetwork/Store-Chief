@@ -341,3 +341,69 @@ def remove_store(store_id: str, confirm: bool) -> dict:
             conn.execute("DELETE FROM added_stores WHERE id = ?", (store_id,))
         conn.execute("INSERT OR IGNORE INTO hidden_stores (id) VALUES (?)", (store_id,))
     return board()
+
+
+def overview() -> dict:
+    """Headline numbers for the owner. Missing totals stay 'not connected'."""
+    links = board()
+    counts = [row["products"] for row in links["connections"] if isinstance(row["products"], int)]
+    complete = bool(links["connections"]) and len(counts) == len(links["connections"])
+    if complete:
+        products = {"available": True, "label": str(sum(counts)), "source": "saved snapshot"}
+        if any(row["count_source"] == "live" for row in links["connections"]):
+            products["source"] = "live"
+    else:
+        products = {"available": False, "label": "not connected", "source": "none"}
+    from datetime import datetime, timezone
+
+    from workshop.ledger import query
+    from workshop.realdata import real_dashboard
+
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    rows = query(workspace_id="loar", since=f"{month}-01", limit=500)
+    live_sources = {"api", "webhook", "email", "csv"}
+    sales_rows = [
+        row
+        for row in rows
+        if row.get("source") in live_sources
+        and row.get("type") in {"sale", "tip", "membership"}
+        and row.get("amount") is not None
+    ]
+    if sales_rows:
+        total = round(sum(float(row["amount"]) for row in sales_rows), 2)
+        sales = {"available": True, "label": f"${total:,.2f}", "source": "ledger"}
+    else:
+        sales = {"available": False, "label": "not connected", "source": "none"}
+    recent = [
+        {
+            "title": row.get("title") or "Sale",
+            "store": row.get("store_id") or "",
+            "amount": row.get("amount"),
+            "at": row.get("timestamp") or "",
+        }
+        for row in sales_rows[:8]
+    ]
+    dash = real_dashboard(include_personal=False)
+    audience = dash["totals"]["audience"]
+    views = dash["totals"]["views"]
+    youtube = [
+        unit
+        for unit in dash["units"]
+        if unit["platform"] == "YouTube" and not unit["personal"] and unit["audience"]["available"]
+    ]
+    return {
+        "linked_count": links["linked_count"],
+        "products": products,
+        "sales_month": sales,
+        "recent_sales": recent,
+        "social": {
+            "source": "Saved public snapshot, 12 Dec 2026" if audience["available"] or views["available"] else "none",
+            "followers": audience["value"] if audience["available"] else None,
+            "followers_label": str(audience["value"]) if audience["available"] else "not connected",
+            "views": views["value"] if views["available"] else None,
+            "views_label": str(views["value"]) if views["available"] else "not connected",
+            "youtube_label": str(youtube[0]["audience"]["value"]) if youtube else "not connected",
+            "weekly": [],
+        },
+        "connections": links["connections"],
+    }

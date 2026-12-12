@@ -115,6 +115,20 @@ class StoreBoardTests(unittest.TestCase):
         self.assertEqual(other["connection"], "tracked by email")
         self.assertEqual(other["secret_name"], "")
 
+    def test_overview_does_not_invent_totals(self):
+        from workshop.storeboard import overview
+
+        payload = overview()
+        self.assertEqual(payload["linked_count"], 0)
+        self.assertEqual(payload["products"]["label"], "not connected")
+        self.assertEqual(payload["sales_month"]["label"], "not connected")
+        self.assertEqual(payload["recent_sales"], [])
+        self.assertEqual(payload["social"]["youtube_label"], "not connected")
+        blob = json.dumps(payload)
+        self.assertNotIn("186", blob)
+        self.assertNotIn("12480", blob)
+        self.assertNotIn("Dragon Keep", blob)
+
     def test_http_add_is_for_a_signed_in_viewer_and_rejects_a_key(self):
         server = make_server("127.0.0.1", 0, warmup_demo=False)
         thread = threading.Thread(target=server.serve_forever, daemon=True)

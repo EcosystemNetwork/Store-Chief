@@ -29,7 +29,11 @@ from workshop.stores import StoreError, get_store, load_brand, load_stores, sign
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 MAX_BODY = 4_096
 MAX_RUNS = 8
-_ASSETS = {"styles.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
+_ASSETS = {
+    "styles.css": "text/css; charset=utf-8",
+    "overview.css": "text/css; charset=utf-8",
+    "app.js": "text/javascript; charset=utf-8",
+}
 _TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -375,6 +379,11 @@ class DeskHandler(BaseHTTPRequestHandler):
         if path == "/api/stores":
             self._json(200, stores_payload())
             return
+        if path == "/api/overview":
+            from workshop.storeboard import overview
+
+            self._json(200, overview())
+            return
         if path.startswith("/api/stores/"):
             store_id = path[len("/api/stores/") :]
             try:
@@ -500,15 +509,21 @@ class DeskHandler(BaseHTTPRequestHandler):
             )
             return
         if path.startswith("/r/"):
-            from workshop.social import track_click
+            from workshop.identity_gate import viewer_verified
+            from workshop.social import click_authorized, track_click
 
             code = path[len("/r/") :]
-            result = track_click(code, self._client_ip())
+            token = ""
+            for part in urlparse(self.path).query.split("&"):
+                if part.startswith("t="):
+                    token = unquote(part[2:])
+            count = viewer_verified(self.headers) or click_authorized(code, token)
+            result = track_click(code, self._client_ip(), count=count)
             if result["status"] == "limited":
                 self._json(429, {"error": "Too many requests."})
                 return
             link = result.get("link")
-            if result["status"] == "missing" or not link:
+            if result["status"] == "missing" or not link or result["status"] not in {"counted", "duplicate", "ignored"}:
                 self._json(404, {"error": "Unknown link"})
                 return
             self.send_response(302)

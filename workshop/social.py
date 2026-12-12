@@ -8,7 +8,10 @@ TikTok Display API, Meta Graph API, Pinterest API v5, Discord guild counts.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import re
 import threading
 import time
@@ -403,9 +406,11 @@ def build_tracked_link(channel: str, product: str, content_id: str = "", destina
                 "UPDATE tracked_links SET channel = ?, content_id = ?, product = ?, target = ? WHERE code = ?",
                 (channel, content_id, product, target, code),
             )
+    signature = click_signature(code)
+    tracked = f"/r/{code}" + (f"?t={signature}" if signature else "")
     return {
         "code": code,
-        "path": f"/r/{code}",
+        "path": tracked,
         "target": target,
         "channel": channel,
         "content_id": content_id,
@@ -435,7 +440,24 @@ def reset_clicks() -> None:
         _click_seen.clear()
 
 
-def track_click(code: str, ip: str, path=None, now: float | None = None) -> dict:
+def click_signature(code: str) -> str:
+    """Short HMAC for a tracked link. Empty until STORE_CHIEF_MCP_TOKEN is at least 32 characters."""
+    key = (os.environ.get("STORE_CHIEF_MCP_TOKEN") or "").strip()
+    if len(key) < 32 or not _CODE.fullmatch(code or ""):
+        return ""
+    digest = hmac.new(key.encode(), f"click:{code}".encode(), hashlib.sha256).hexdigest()
+    return digest[:32]
+
+
+def click_authorized(code: str, token: str) -> bool:
+    expected = click_signature(code)
+    presented = (token or "").strip()
+    if not expected or len(presented) != len(expected):
+        return False
+    return hmac.compare_digest(presented, expected)
+
+
+def track_click(code: str, ip: str, path=None, now: float | None = None, count: bool = True) -> dict:
     """Count a real tracked link. Unknown codes write nothing. Repeats from the same address are skipped for 30 seconds, and 30 hits a minute return limited."""
     stamp_now = time.monotonic() if now is None else float(now)
     caller = (ip or "unknown").strip()[:64] or "unknown"
@@ -451,6 +473,8 @@ def track_click(code: str, ip: str, path=None, now: float | None = None) -> dict
     link = lookup_link(code, path)
     if link is None:
         return {"status": "missing", "link": None, "counted": False}
+    if not count:
+        return {"status": "ignored", "link": link, "counted": False}
     key = (caller, link["code"])
     with _click_lock:
         previous = _click_seen.get(key)

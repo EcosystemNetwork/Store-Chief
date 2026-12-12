@@ -14,6 +14,8 @@ from workshop.ledger import ensure_sample, query, summary
 from workshop.secrets import Vault, child_env
 from workshop.social import (
     build_tracked_link,
+    click_authorized,
+    click_signature,
     draft_post,
     draft_video_metadata,
     lookup_link,
@@ -139,6 +141,55 @@ class SocialTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+            reset_clicks()
+
+    def test_anonymous_click_redirects_without_a_ledger_row(self):
+        import http.client
+
+        from workshop.server import make_server
+
+        previous_app = os.environ.get("CURSOR_APP_ID")
+        previous_token = os.environ.get("STORE_CHIEF_MCP_TOKEN")
+        os.environ["CURSOR_APP_ID"] = "app_test_store_chief"
+        os.environ["STORE_CHIEF_MCP_TOKEN"] = "mcp-test-token-value-0123456789abcdef"
+        from workshop.identity_gate import reset_for_tests as reset_identity
+
+        reset_identity()
+        reset_clicks()
+        link = build_tracked_link("youtube", "mini", path=self.path)
+        self.assertIn("t=", link["path"])
+        self.assertTrue(click_authorized(link["code"], click_signature(link["code"])))
+        server = make_server("127.0.0.1", 0, warmup_demo=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        port = server.server_address[1]
+        try:
+            before = [row for row in query(self.path) if row["type"] == "click" and link["code"] in row["external_id"]]
+            connection = http.client.HTTPConnection("127.0.0.1", port)
+            connection.request("GET", f"/r/{link['code']}")
+            bare = connection.getresponse()
+            self.assertEqual(bare.status, 302)
+            bare.read()
+            after = [row for row in query(self.path) if row["type"] == "click" and link["code"] in row["external_id"]]
+            self.assertEqual(len(after), len(before))
+            connection.request("GET", link["path"])
+            signed = connection.getresponse()
+            self.assertEqual(signed.status, 302)
+            signed.read()
+            counted = [row for row in query(self.path) if row["type"] == "click" and link["code"] in row["external_id"]]
+            self.assertEqual(len(counted), len(before) + 1)
+        finally:
+            server.shutdown()
+            server.server_close()
+            if previous_app is None:
+                os.environ.pop("CURSOR_APP_ID", None)
+            else:
+                os.environ["CURSOR_APP_ID"] = previous_app
+            if previous_token is None:
+                os.environ.pop("STORE_CHIEF_MCP_TOKEN", None)
+            else:
+                os.environ["STORE_CHIEF_MCP_TOKEN"] = previous_token
+            reset_identity()
             reset_clicks()
 
     def test_social_request_names_the_scheme_and_hides_the_token(self):
