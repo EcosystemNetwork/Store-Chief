@@ -387,15 +387,9 @@
       return;
     }
     if (!overview.ok || !stores.ok) {
-      if (overview.status === 401 || stores.status === 401) {
-        document.body.classList.add("locked");
-        setStatus("");
-        return;
-      }
       setStatus("The desk could not load. Refresh the page.", true);
       return;
     }
-    document.body.classList.remove("locked");
     setStatus("");
     if (overview.ok) {
       const payload = await overview.json();
@@ -430,44 +424,9 @@
     }
   }
 
-  const loginError = document.querySelector("#login-error");
-  document.querySelector("#login-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    loginError.hidden = true;
-    const data = new FormData(event.target);
-    let response;
-    try {
-      response = await api("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: data.get("email"), password: data.get("password") }),
-      });
-    } catch (error) {
-      loginError.hidden = false;
-      loginError.textContent = "The desk could not be reached. Try again.";
-      return;
-    }
-    if (!response.ok) {
-      loginError.hidden = false;
-      loginError.textContent = response.status === 429
-        ? "Too many attempts. Wait a minute."
-        : "That email or password is wrong.";
-      return;
-    }
-    event.target.reset();
-    const start = (location.hash || "").replace("#", "");
-    load().then(() => {
-      if (start === "add") openModal();
-      else if (document.getElementById(start)) show(start);
-    });
-  });
-
   const start = (location.hash || "").replace("#", "");
-  api("/api/session").then((response) => {
-    if (!response.ok) return;
-    load().then(() => {
-      if (start === "add") openModal();
-      else if (document.getElementById(start)) show(start);
-    });
+  load().then(() => {
+    if (start === "add") openModal();
+    else if (document.getElementById(start)) show(start);
   });
 })();

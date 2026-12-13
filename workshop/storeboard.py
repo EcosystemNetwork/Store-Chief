@@ -337,6 +337,7 @@ def _facts(store_id: str, blockers: list[str]) -> dict:
         "posts_label": _num_label(unit.get("posts_or_videos")),
         "next_step": next_step,
         "personal": "owner" in str(unit.get("type") or "").lower(),
+        "unit_type": str(unit.get("type") or ""),
         "last_activity": unit.get("last_activity") or "not connected",
         "notes": unit.get("notes") or "",
     }
@@ -418,6 +419,7 @@ def board() -> dict:
                 "posts_label": _num_label(unit.get("posts_or_videos")),
                 "next_step": unit.get("needs_login_or_api_for") or "",
                 "personal": "owner" in str(unit.get("type") or "").lower(),
+                "unit_type": str(unit.get("type") or ""),
             }
         )
     linked_count = sum(1 for row in rows if row["connection"] == "linked")
@@ -503,6 +505,37 @@ def remove_store(store_id: str, confirm: bool) -> dict:
     return board()
 
 
+def _public_row(row: dict) -> bool:
+    unit_type = str(row.get("unit_type") or "")
+    if "personal" in unit_type.lower():
+        return False
+    handle = str(row.get("handle") or "").lower()
+    if "gotbagsofcrypto" in handle or "ericnans" in handle:
+        return False
+    return True
+
+
+def public_overview(payload: dict) -> dict:
+    """Showcase fields only. Personal accounts and sales stay out."""
+    social = dict(payload.get("social") or {})
+    social["accounts"] = [row for row in social.get("accounts") or [] if _public_row(row)]
+    social["weekly"] = []
+    return {
+        "linked_count": payload.get("linked_count", 0),
+        "products": payload.get("products") or {"available": False, "label": "not connected", "source": "none"},
+        "sales_month": {"available": False, "label": "not connected", "source": "none"},
+        "recent_sales": [],
+        "social": social,
+        "connections": [row for row in payload.get("connections") or [] if _public_row(row)],
+    }
+
+
+def public_board(payload: dict) -> dict:
+    item = dict(payload)
+    item["connections"] = [row for row in payload.get("connections") or [] if _public_row(row)]
+    return item
+
+
 def overview() -> dict:
     """Headline numbers for the owner. Missing totals stay 'not connected'."""
     links = board()
@@ -577,6 +610,7 @@ def overview() -> dict:
                 "views": _num_label(unit.get("views")),
                 "last_activity": unit.get("last_activity") or "not connected",
                 "personal": _personal(unit),
+                "unit_type": str(unit.get("type") or ""),
             }
         )
     return {

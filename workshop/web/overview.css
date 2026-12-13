@@ -171,19 +171,6 @@ input[readonly] { color: var(--violet); font-family: ui-monospace, monospace; }
 .secrets { display: flex; flex-wrap: wrap; gap: 8px; }
 .secrets span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 12px; }
 
-.gate {
-  position: fixed; inset: 0; z-index: 60;
-  display: none; align-items: center; justify-content: center; padding: 24px;
-  background: rgba(14, 13, 23, 0.92);
-}
-body.locked .gate { display: flex; }
-body.locked .sidebar, body.locked .shell { visibility: hidden; }
-.gate .modal { width: min(420px, 100%); }
-.gate form { display: block; }
-.gate label { margin: 16px 24px; }
-.gate input.field { width: 100%; }
-.gate .error { margin: 0 24px; }
-
 .status { max-width: 960px; margin: 0 auto; padding: 12px 32px 0; color: var(--muted); }
 .status.is-error { color: var(--error); }
 @media (max-width: 900px) {

@@ -230,33 +230,26 @@ class StoreBoardTests(unittest.TestCase):
                 urllib.request.urlopen(blocked)
             self.assertEqual(caught.exception.code, 401)
             self.assertNotIn(b"secret-token", caught.exception.read())
-            with self.assertRaises(urllib.error.HTTPError) as unsigned:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview")
-            self.assertEqual(unsigned.exception.code, 401)
-            from workshop.admin_auth import issue_session
-
-            cookie = f"store_chief_admin={issue_session()}"
-            overview_req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/api/overview",
-                headers={"Cookie": cookie},
-            )
-            with urllib.request.urlopen(overview_req) as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview") as response:
                 overview = json.load(response)
             self.assertEqual(response.status, 200)
             self.assertIn("linked_count", overview)
-            self.assertGreaterEqual(len(overview["social"]["accounts"]), 24)
-            stores_req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/api/stores",
-                headers={"Cookie": cookie},
-            )
-            with urllib.request.urlopen(stores_req) as response:
+            self.assertEqual(overview["recent_sales"], [])
+            self.assertEqual(overview["sales_month"]["label"], "not connected")
+            blob = json.dumps(overview).lower()
+            self.assertNotIn("ericnans", blob)
+            self.assertNotIn("gotbagsofcrypto", blob)
+            self.assertGreaterEqual(len(overview["connections"]), 15)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/stores") as response:
                 self.assertEqual(response.status, 200)
-            commerce_req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/api/commerce",
-                headers={"Cookie": cookie},
-            )
-            with urllib.request.urlopen(commerce_req) as response:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/commerce") as response:
                 self.assertEqual(response.status, 200)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/social") as response:
+                social = json.load(response)
+            self.assertIn("followers_label", social)
+            page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode("utf-8")
+            self.assertNotIn('type="password"', page)
+            self.assertNotIn("Sign in", page)
         finally:
             server.shutdown()
             server.server_close()
