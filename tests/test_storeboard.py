@@ -131,6 +131,15 @@ class StoreBoardTests(unittest.TestCase):
         self.assertNotIn("12480", blob)
         self.assertNotIn("Dragon Keep", blob)
 
+    def test_snapshot_loads_from_the_bundle_when_the_database_is_down(self):
+        from unittest.mock import patch
+
+        from workshop import deskdb
+
+        with patch.object(deskdb, "connect", side_effect=RuntimeError("down")):
+            self.assertEqual(len(deskdb.load_units()), 24)
+            self.assertGreaterEqual(len(deskdb.load_sellers()), 15)
+
     def test_snapshot_is_seeded_into_the_desk_database(self):
         from workshop.deskdb import connect
 
@@ -221,13 +230,32 @@ class StoreBoardTests(unittest.TestCase):
                 urllib.request.urlopen(blocked)
             self.assertEqual(caught.exception.code, 401)
             self.assertNotIn(b"secret-token", caught.exception.read())
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview") as response:
+            with self.assertRaises(urllib.error.HTTPError) as unsigned:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/overview")
+            self.assertEqual(unsigned.exception.code, 401)
+            from workshop.admin_auth import issue_session
+
+            cookie = f"store_chief_admin={issue_session()}"
+            overview_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/overview",
+                headers={"Cookie": cookie},
+            )
+            with urllib.request.urlopen(overview_req) as response:
                 overview = json.load(response)
             self.assertEqual(response.status, 200)
             self.assertIn("linked_count", overview)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/stores") as response:
+            self.assertGreaterEqual(len(overview["social"]["accounts"]), 24)
+            stores_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/stores",
+                headers={"Cookie": cookie},
+            )
+            with urllib.request.urlopen(stores_req) as response:
                 self.assertEqual(response.status, 200)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/commerce") as response:
+            commerce_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/commerce",
+                headers={"Cookie": cookie},
+            )
+            with urllib.request.urlopen(commerce_req) as response:
                 self.assertEqual(response.status, 200)
         finally:
             server.shutdown()

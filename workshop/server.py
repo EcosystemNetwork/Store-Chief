@@ -323,9 +323,12 @@ class DeskHandler(BaseHTTPRequestHandler):
         """
         if path == "/mcp" or path == "/api/kofi":
             return False
+        if path in {"/api/login", "/api/session"}:
+            return False
         # Grok Build already requires a signed-in viewer before a request reaches
-        # this app. Same-origin fetches often arrive without the identity header,
-        # so the public snapshot reads stay open. Writes stay gated below.
+        # this app. Same-origin fetches often arrive without the identity header.
+        # Desk reads still require the admin session, checked in the handler.
+        # Writes stay gated below.
         if self.command == "GET" and (
             path in {"/api/overview", "/api/stores", "/api/commerce"}
             or (path.startswith("/api/stores/") and path.count("/") == 3)
@@ -354,9 +357,74 @@ class DeskHandler(BaseHTTPRequestHandler):
         self._json(401, {"error": "Unauthorized"})
         return True
 
+    def _desk_read(self, path: str) -> bool:
+        return path in {"/api/overview", "/api/stores", "/api/commerce"} or (
+            path.startswith("/api/stores/") and path.count("/") == 3
+        )
+
+    def _reject_unsigned_admin(self) -> bool:
+        from workshop.admin_auth import session_ok
+
+        if session_ok(self.headers.get("Cookie")):
+            return False
+        self._json(401, {"error": "Sign in required"})
+        return True
+
+    def _session(self) -> None:
+        if self._reject_unsigned_admin():
+            return
+        self._json(200, {"ok": True})
+
+    def _login(self) -> None:
+        from workshop.admin_auth import cookie_name, credentials_match, issue_session
+
+        if ip_limited(self._client_ip(), "login", limit=8):
+            self._drain_body()
+            self._json(429, {"error": "Too many attempts. Wait a minute."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = 0
+        if length <= 0 or length > 2048:
+            if length > 0:
+                self.rfile.read(min(length, 262_144))
+            self._json(401, {"error": "That email or password is wrong."})
+            return
+        raw = self.rfile.read(length)
+        email: object = ""
+        password: object = ""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError):
+            payload = None
+        if isinstance(payload, dict):
+            email = payload.get("email") if isinstance(payload.get("email"), str) else ""
+            password = payload.get("password") if isinstance(payload.get("password"), str) else ""
+        if not credentials_match(email, password):
+            self._json(401, {"error": "That email or password is wrong."})
+            return
+        token = issue_session()
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        secure = "; Secure" if proto == "https" else ""
+        cookie = (
+            f"{cookie_name()}={token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200{secure}"
+        )
+        self._bytes(
+            200,
+            b'{"ok":true}',
+            "application/json; charset=utf-8",
+            [("Set-Cookie", cookie)],
+        )
+
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if self._guard(path):
+            return
+        if path == "/api/session":
+            self._session()
+            return
+        if self._desk_read(path) and self._reject_unsigned_admin():
             return
         if path == "/mcp":
             self._mcp("GET", b"")
@@ -579,6 +647,9 @@ class DeskHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         if self._guard(path):
+            return
+        if path == "/api/login":
+            self._login()
             return
         if path == "/mcp":
             self._mcp_post()
@@ -1100,15 +1171,26 @@ class DeskHandler(BaseHTTPRequestHandler):
     def _json(self, status: int, payload: dict) -> None:
         self._bytes(status, json.dumps(payload).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _bytes(self, status: int, data: bytes, content_type: str) -> None:
+    def _bytes(self, status: int, data: bytes, content_type: str, extra: list | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
+        for key, value in extra or []:
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(data)
+
+
+def _seed_desk() -> None:
+    from workshop.deskdb import ensure_seeded
+
+    ensure_seeded()
+
+
+_seed_desk()
 
 
 def _order_public(order: dict) -> dict:

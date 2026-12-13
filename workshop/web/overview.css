@@ -133,7 +133,7 @@ a { color: var(--violet); }
 .cards article { padding: 20px; }
 .cards strong { display: block; margin-top: 4px; font-family: "Plus Jakarta Sans", sans-serif; font-size: 32px; }
 .ask { display: flex; gap: 12px; padding: 20px; }
-.ask input, .field input, .search input, select.field {
+.ask input, .field input, input.field, .search input, select.field {
   flex: 1; background: #0e0d17; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px;
 }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 20px; }
@@ -170,6 +170,19 @@ input[readonly] { color: var(--violet); font-family: ui-monospace, monospace; }
 .mobile-nav { display: none; gap: 6px; overflow: auto; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .secrets { display: flex; flex-wrap: wrap; gap: 8px; }
 .secrets span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 12px; }
+
+.gate {
+  position: fixed; inset: 0; z-index: 60;
+  display: none; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(14, 13, 23, 0.92);
+}
+body.locked .gate { display: flex; }
+body.locked .sidebar, body.locked .shell { visibility: hidden; }
+.gate .modal { width: min(420px, 100%); }
+.gate form { display: block; }
+.gate label { margin: 16px 24px; }
+.gate input.field { width: 100%; }
+.gate .error { margin: 0 24px; }
 
 .status { max-width: 960px; margin: 0 auto; padding: 12px 32px 0; color: var(--muted); }
 .status.is-error { color: var(--error); }

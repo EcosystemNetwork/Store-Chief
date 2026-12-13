@@ -145,15 +145,13 @@
     }
     const [status] = pill(store);
     const count = store.products_label === "not connected" ? "products are not connected" : store.products_label + " products";
+    const who = store.name + (store.handle ? " (" + store.handle + ")" : "");
+    const state = status === "Needs your key" ? who + " needs your key. " : who + " is " + status.toLowerCase() + ". ";
     const line = el("div", "empty");
     const text = el(
       "p",
       null,
-      store.name
-        + (store.handle ? " (" + store.handle + ")" : "")
-        + " is "
-        + status.toLowerCase()
-        + ". "
+      state
         + count
         + ". Followers "
         + (store.followers_label || "not connected")
@@ -373,19 +371,6 @@
     status.classList.toggle("is-error", Boolean(isError));
   }
 
-  function showSignIn() {
-    if (!status) return;
-    status.classList.add("is-error");
-    status.replaceChildren();
-    status.append("This desk did not receive your Grok Build sign-in. ");
-    const button = el("button", "primary", "Sign in");
-    button.type = "button";
-    button.addEventListener("click", () => {
-      location.assign(location.origin + location.pathname);
-    });
-    status.append(button);
-  }
-
   async function load() {
     setStatus("Loading the desk…");
     let overview;
@@ -402,10 +387,16 @@
       return;
     }
     if (!overview.ok || !stores.ok) {
-      showSignIn();
-    } else {
-      setStatus("");
+      if (overview.status === 401 || stores.status === 401) {
+        document.body.classList.add("locked");
+        setStatus("");
+        return;
+      }
+      setStatus("The desk could not load. Refresh the page.", true);
+      return;
     }
+    document.body.classList.remove("locked");
+    setStatus("");
     if (overview.ok) {
       const payload = await overview.json();
       renderHeadline(payload);
@@ -439,9 +430,44 @@
     }
   }
 
+  const loginError = document.querySelector("#login-error");
+  document.querySelector("#login-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    loginError.hidden = true;
+    const data = new FormData(event.target);
+    let response;
+    try {
+      response = await api("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: data.get("email"), password: data.get("password") }),
+      });
+    } catch (error) {
+      loginError.hidden = false;
+      loginError.textContent = "The desk could not be reached. Try again.";
+      return;
+    }
+    if (!response.ok) {
+      loginError.hidden = false;
+      loginError.textContent = response.status === 429
+        ? "Too many attempts. Wait a minute."
+        : "That email or password is wrong.";
+      return;
+    }
+    event.target.reset();
+    const start = (location.hash || "").replace("#", "");
+    load().then(() => {
+      if (start === "add") openModal();
+      else if (document.getElementById(start)) show(start);
+    });
+  });
+
   const start = (location.hash || "").replace("#", "");
-  load().then(() => {
-    if (start === "add") openModal();
-    else if (document.getElementById(start)) show(start);
+  api("/api/session").then((response) => {
+    if (!response.ok) return;
+    load().then(() => {
+      if (start === "add") openModal();
+      else if (document.getElementById(start)) show(start);
+    });
   });
 })();

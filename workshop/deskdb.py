@@ -129,44 +129,78 @@ _SELLER_IDS = {
 }
 
 
-def _count(conn, table: str) -> int:
-    row = conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()
-    return int(row["n"] if isinstance(row, dict) else row[0])
+def _bundled_sellers() -> list[dict]:
+    path = Path(__file__).resolve().parent / "data" / "loar_stores.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _ids(conn, sql: str, key: str) -> set[str]:
+    return {str(row[key]) for row in conn.execute(sql).fetchall()}
 
 
 def _seed(conn) -> None:
-    if _count(conn, "snapshot_units") == 0:
-        for unit in _seed_payload():
-            conn.execute(
-                "INSERT INTO snapshot_units (unit_id, payload) VALUES (?, ?)",
-                (unit.get("unit_id") or "", json.dumps(unit)),
-            )
-    if _count(conn, "seller_accounts") == 0:
-        path = Path(__file__).resolve().parent / "data" / "loar_stores.json"
-        stores = json.loads(path.read_text(encoding="utf-8"))
-        for index, store in enumerate(stores):
-            if store.get("status") == "parked":
-                kind = "parked"
-            elif store.get("id") in _SELLER_IDS:
-                kind = "seller"
-            else:
-                kind = "other"
-            conn.execute(
-                "INSERT INTO seller_accounts (id, account_kind, sort_order, payload) VALUES (?, ?, ?, ?)",
-                (store.get("id") or "", kind, index, json.dumps(store)),
-            )
+    have_units = _ids(conn, "SELECT unit_id FROM snapshot_units", "unit_id")
+    for unit in _seed_payload():
+        unit_id = str(unit.get("unit_id") or "")
+        if not unit_id or unit_id in have_units:
+            continue
+        conn.execute(
+            "INSERT INTO snapshot_units (unit_id, payload) VALUES (?, ?)",
+            (unit_id, json.dumps(unit)),
+        )
+    have_sellers = _ids(conn, "SELECT id FROM seller_accounts", "id")
+    for index, store in enumerate(_bundled_sellers()):
+        store_id = str(store.get("id") or "")
+        if not store_id or store_id in have_sellers:
+            continue
+        if store.get("status") == "parked":
+            kind = "parked"
+        elif store_id in _SELLER_IDS:
+            kind = "seller"
+        else:
+            kind = "other"
+        conn.execute(
+            "INSERT INTO seller_accounts (id, account_kind, sort_order, payload) VALUES (?, ?, ?, ?)",
+            (store_id, kind, index, json.dumps(store)),
+        )
+
+
+def _rows(conn, sql: str) -> list[dict]:
+    loaded = []
+    for row in conn.execute(sql).fetchall():
+        loaded.append(json.loads(row["payload"]))
+    return loaded
 
 
 def load_units() -> list[dict]:
-    with connect() as conn:
-        rows = conn.execute("SELECT payload FROM snapshot_units").fetchall()
-    return [json.loads(row["payload"]) for row in rows]
+    try:
+        with connect() as conn:
+            loaded = _rows(conn, "SELECT payload FROM snapshot_units")
+        if loaded:
+            return loaded
+    except Exception:
+        pass
+    return _seed_payload()
 
 
 def load_sellers() -> list[dict]:
-    with connect() as conn:
-        rows = conn.execute("SELECT payload FROM seller_accounts ORDER BY sort_order, id").fetchall()
-    return [json.loads(row["payload"]) for row in rows]
+    try:
+        with connect() as conn:
+            loaded = _rows(conn, "SELECT payload FROM seller_accounts ORDER BY sort_order, id")
+        if loaded:
+            return loaded
+    except Exception:
+        pass
+    return _bundled_sellers()
+
+
+def ensure_seeded() -> None:
+    """Copy the bundled LOAR snapshot in when the desk database is empty."""
+    try:
+        with connect():
+            return
+    except Exception:
+        return
 
 
 def save_sale(event: dict) -> None:

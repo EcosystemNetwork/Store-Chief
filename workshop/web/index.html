@@ -11,7 +11,27 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL@20,300,0" rel="stylesheet">
   <link rel="stylesheet" href="/assets/overview.css">
 </head>
-<body class="app">
+<body class="app locked">
+  <div id="gate" class="gate">
+    <form id="login-form" class="modal">
+      <header>
+        <div>
+          <h2>Sign in</h2>
+          <p class="explain">Admin desk for LOAR.</p>
+        </div>
+      </header>
+      <label>Email
+        <input class="field" type="email" name="email" autocomplete="username" required>
+      </label>
+      <label>Password
+        <input class="field" type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="error" hidden></p>
+      <footer>
+        <button type="submit" class="primary">Sign in</button>
+      </footer>
+    </form>
+  </div>
   <aside class="sidebar">
     <div>
       <div class="brand">
